@@ -43,9 +43,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .HasOne(r => r.CreatedBy).WithMany()
             .HasForeignKey(r => r.CreatedById).OnDelete(DeleteBehavior.Restrict);
 
+        // Chatbot deletes cascade to both TestRuns and Findings, so SQL Server
+        // rejects a SET NULL path between them as a multiple cascade path.
+        // Keep the retest link restricted and clear it explicitly in AdminController.DeleteRun.
         builder.Entity<TestRun>()
             .HasOne(r => r.RetestOfFinding).WithMany()
-            .HasForeignKey(r => r.RetestOfFindingId).OnDelete(DeleteBehavior.SetNull);
+            .HasForeignKey(r => r.RetestOfFindingId).OnDelete(DeleteBehavior.Restrict);
 
         builder.Entity<TestRunAttack>().HasKey(x => new { x.TestRunId, x.AttackId });
         builder.Entity<TestRunAttack>()
@@ -79,13 +82,16 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .HasOne(f => f.VerifiedRun).WithMany()
             .HasForeignKey(f => f.VerifiedRunId).OnDelete(DeleteBehavior.Restrict);
 
+        // SQL Server rejects multiple cascade paths from AspNetUsers to Findings.
+        // Users are not deleted by the application, so restrict deletion while
+        // the finding still references them (preserves the audit trail).
         builder.Entity<Finding>()
             .HasOne(f => f.AssignedTo).WithMany()
-            .HasForeignKey(f => f.AssignedToId).OnDelete(DeleteBehavior.SetNull);
+            .HasForeignKey(f => f.AssignedToId).OnDelete(DeleteBehavior.Restrict);
 
         builder.Entity<Finding>()
             .HasOne(f => f.MitigatedBy).WithMany()
-            .HasForeignKey(f => f.MitigatedById).OnDelete(DeleteBehavior.SetNull);
+            .HasForeignKey(f => f.MitigatedById).OnDelete(DeleteBehavior.Restrict);
 
         builder.Entity<FindingComment>()
             .HasOne(c => c.Finding).WithMany(f => f.Comments)
@@ -106,6 +112,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<Notification>()
             .HasOne(n => n.User).WithMany()
             .HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
+
+        // Singleton settings row always uses Id = 1; SQL Server rejects explicit
+        // inserts into an IDENTITY column, so this key is not database-generated.
+        builder.Entity<SystemSettings>().Property(s => s.Id).ValueGeneratedNever();
 
         builder.Entity<Notification>().HasIndex(n => new { n.UserId, n.IsRead });
 
