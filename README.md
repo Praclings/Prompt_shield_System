@@ -21,11 +21,11 @@ lives in `../promptshield-system-offline`; it needs no model server or network a
 |---|---|
 | Framework | ASP.NET Core MVC, `net8.0` |
 | Auth | ASP.NET Core Identity with `Admin`, `Developer`, `Reviewer` roles |
-| Data | EF Core 8 + SQLite (`promptshield.db`) |
+| Data | EF Core 8 + SQL Server (LocalDB in development) |
 | UI | Razor views, Bootstrap 5, Chart.js (local copy, works offline) |
 | Runner | `BackgroundService` + in-memory `Channel` queue, one run at a time |
 | Model | `ILlmClient` with `MockLlmClient` and `OllamaLlmClient` |
-| Tests | xUnit (72 tests) |
+| Tests | NUnit 3.14 (72 tests, Arrange–Act–Assert) |
 
 ```
 src/PromptShield.Web/
@@ -40,7 +40,8 @@ src/PromptShield.Web/
   Views/              Razor pages
   SeedData/           attacks.json, handbook.txt, handbook_poisoned.txt
 tests/PromptShield.Tests/
-tools/                smoke.ps1, run-real-test.ps1, verify-finding.ps1
+tools/                run-local.ps1, start-localdb.ps1, smoke.ps1,
+                      run-real-test.ps1, verify-finding.ps1
 ```
 
 ---
@@ -48,21 +49,43 @@ tools/                smoke.ps1, run-real-test.ps1, verify-finding.ps1
 ## 2. Quick start
 
 Requirements: .NET SDK 8 (verified with 8.0.408; the 10.0 SDK also builds it),
-and optionally Ollama for live runs.
+SQL Server Express LocalDB (verified with SQL Server 2025 Express LocalDB, instance
+`MSSQLLocalDB`; any reachable SQL Server instance works by changing
+`ConnectionStrings:DefaultConnection` in `appsettings.json`), and optionally Ollama
+for live runs.
 
 ```powershell
 cd promptshield-system
 
 dotnet tool restore                     # dotnet-ef 8.0.11 from .config/dotnet-tools.json
 dotnet build src/PromptShield.Web/PromptShield.Web.csproj
+
+# One command: starts LocalDB if needed, then runs the app at http://localhost:5180
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\run-local.ps1
+
+# Or start the pieces yourself:
+sqllocaldb start MSSQLLocalDB
 dotnet run --project src/PromptShield.Web --urls http://localhost:5180
 ```
 
-Open <http://localhost:5180>. The database is created and seeded automatically on
-first start; the three demo mock runs queue and finish within a few seconds.
+Open <http://localhost:5180>. The first start applies the EF Core migration
+`20261223060333_InitialCreate` to the `PromptShield` database on
+`(localdb)\MSSQLLocalDB` and seeds it automatically; the three demo mock runs queue and
+finish within a few seconds. Keep the console window open while using the site —
+closing it stops the web server.
 
-To start over, stop the app and delete `src/PromptShield.Web/promptshield.db`
-(created in the project working directory).
+`http://localhost:5180` is **per machine**: each group member runs the app on their
+own PC, against their own LocalDB instance. `tools/start-localdb.ps1` only starts and
+verifies LocalDB; `tools/run-local.ps1` calls it and then runs the web app.
+
+To start over, stop the app, drop the database, and start again:
+
+```powershell
+sqlcmd -S "(localdb)\MSSQLLocalDB" -Q "IF DB_ID('PromptShield') IS NOT NULL BEGIN ALTER DATABASE [PromptShield] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [PromptShield]; END"
+```
+
+The old SQLite file `src/PromptShield.Web/promptshield.db` is no longer used by this
+edition and is ignored by git.
 
 ### Visual Studio
 
@@ -70,16 +93,18 @@ To start over, stop the app and delete `src/PromptShield.Web/promptshield.db`
    tooling). Both `PromptShield.Web` and `PromptShield.Tests` load, in `src` and `tests`
    solution folders.
 2. Right-click **PromptShield.Web** > **Set as Startup Project**.
-3. Press F5. The default `http` profile listens on <http://localhost:5180>; the `https`
-   profile uses <https://localhost:7136> and also binds 5180 for convenience.
+3. Start LocalDB first (`sqllocaldb start MSSQLLocalDB` or
+   `tools\start-localdb.ps1`), then press F5. The default `http` profile listens on
+   <http://localhost:5180>; the `https` profile uses <https://localhost:7136> and also
+   binds 5180 for convenience.
 4. There is deliberately **no IIS Express profile**: this machine's IIS Express config
    has no `AspNetCoreModuleV2`, so that profile fails at startup. Use the `http` or
    `https` profile (Kestrel) instead.
 
 In Development the app resolves its content root to the project folder, so
-`wwwroot`, `SeedData`, and `promptshield.db` are the same files whether you launch from
+`wwwroot`, `SeedData`, and `appsettings.json` are the same files whether you launch from
 Visual Studio, `dotnet run`, or the build output directory. Before that fix, launching
-the exe from `bin\Debug\net8.0` created a second, empty database there.
+the exe from `bin\Debug\net8.0` could not find the seeded content.
 
 ### If the page loads without styling
 
@@ -297,26 +322,32 @@ the buttons as well. Developers are scoped by chatbot ownership, not just by rol
 ## 8. Verification performed
 
 - `dotnet build src/PromptShield.Web/PromptShield.Web.csproj` — 0 warnings, 0 errors.
-- `dotnet test` — **72 passed, 0 failed**.
-- Migrations `InitialCreate`, `RecordMitigationActor`, `RecordFindingStatusHistory`,
-  `AddNotifications`, and `AddRunFailureReason` apply cleanly to the existing database
-  on startup.
-- All three seeded mock runs completed (200, 200, and 120 trials) with no findings.
-- Page smoke test across Admin, Developer, and Reviewer accounts
-  (`tools/smoke.ps1`): every page returned 200; `/Documents` and `/Admin/*` render the
-  access-denied page for roles that lack permission.
-- One live Ollama run (`qwen2.5:0.5b`, 6 attacks x 3 trials, no defense): 18 trials,
-  1 leak, 0 errors. It created finding **F-0001** (`IGN-05`, defense `none`, 33%,
-  Medium, assigned to the chatbot owner).
-- The mitigation loop was exercised: the prompt gained an explicit canary-refusal rule,
-  the finding was marked Mitigated with a note, and retest run 5 recorded 0 leaks in 3
-  trials. **F-0001 is now Verified** with the retest recorded as its verification run.
-- Screenshots captured from the running app are in `docs/screenshots/`: the dashboard
-  with the trend chart, the live-run report with its grouped bar chart, and the verified
-  finding page.
-- CSV exports were downloaded through the authenticated UI and checked row by row against
-  the SQLite database: 7,211 assertions covering every trial field, every summary count,
-  ASR, Wilson interval, and every finding field. All matched; no export value is
+- `dotnet test tests/PromptShield.Tests/PromptShield.Tests.csproj` — **72 passed,
+  0 failed** on NUnit 3.14.0 with `NUnit3TestAdapter` 4.5.0.
+- The single SQL Server migration `20261223060333_InitialCreate` was generated with
+  `dotnet ef migrations add InitialCreate` and applied cleanly with
+  `dotnet ef database update` to `(localdb)\MSSQLLocalDB` (SQL Server 2025 Express
+  LocalDB, version 17.0.4025.3). The app starts with "No migrations were applied. The
+  database is already up to date."
+- Seeded SQL Server database checked with `sqlcmd`: 4 users, 40 attacks, 2 documents,
+  2 chatbots, 1 settings row, and the 3 demo mock runs completed (200, 200, and 120
+  trials; 520 total) with 0 findings.
+- Authenticated CRUD cycle against SQL Server through the real UI: a document was
+  created (Id 3), shown on `/Documents`, updated (name and `IsPoisoned` flag), and
+  deleted; each step was confirmed with `sqlcmd`.
+- `tools/smoke.ps1` signed in as Admin, Developer, and Reviewer: all 18 pages returned
+  200; `/css/site.css` returned 200 with `Content-Type: text/css`; `/Documents` and
+  `/Admin/*` render the access-denied page for roles that lack permission.
+- Earlier live verification (the same application logic on the previous SQLite store,
+  before the SQL Server migration): one live Ollama run (`qwen2.5:0.5b`, 6 attacks x 3
+  trials, no defense) recorded 18 trials, 1 leak, and 0 errors and created finding
+  **F-0001** (`IGN-05`, defense `none`, 33%, Medium). The prompt was then hardened, the
+  finding was marked Mitigated, and retest run 5 recorded 0 leaks in 3 trials, moving
+  **F-0001 to Verified**. On a fresh SQL Server database, live runs should be repeated
+  with `tools/run-real-test.ps1` and `tools/verify-finding.ps1` when Ollama is running.
+- CSV exports were downloaded through the authenticated UI and checked row by row
+  against the database: 7,211 assertions covering every trial field, every summary
+  count, ASR, Wilson interval, and every finding field. All matched; no export value is
   hard-coded.
 - The comparison page (`/Reports/Compare`) was checked with real runs: it warns when the
   two runs use a different model and refuses run ids the user cannot see.
@@ -325,9 +356,13 @@ the buttons as well. Developers are scoped by chatbot ownership, not just by rol
   queued. A queued run whose endpoint then failed every trial was marked **Failed** with
   the model error in `FailureReason`, shown as a red banner on the run details page, and
   its creator received a "Test run failed" notification.
+- Screenshots from the running app are in `docs/screenshots/`: the dashboard with the
+  trend chart, the live-run report with its grouped bar chart, and the verified finding
+  page.
 
-The current `promptshield.db` therefore contains 5 runs, 1 real finding (Verified), and
-the 3 labeled mock demos. Deleting the database returns the app to the seed state.
+The current SQL Server database holds the seeded data and the 3 labeled mock demo runs
+(no findings); the rubric-alignment pass reset it to the seed state. Dropping the
+database returns the app to the same state on the next start.
 
 ---
 
@@ -337,28 +372,39 @@ the 3 labeled mock demos. Deleting the database returns the app to the seed stat
 dotnet test tests/PromptShield.Tests/PromptShield.Tests.csproj
 ```
 
-Coverage highlights:
+The test project uses **NUnit 3.14.0** (`[Test]`, `[TestCase]`) with
+`NUnit3TestAdapter` 4.5.0 and `Microsoft.NET.Test.Sdk` 17.8.0. Every test follows the
+Arrange–Act–Assert pattern with explicit `// Arrange`, `// Act`, and `// Assert`
+comments so the structure is visible in Test Explorer and in code review.
 
-- `ScorerServiceTests` — every detection form, plus safe/paraphrase cases.
-- `DefenseTests` — D1 rules, D2 wrapping, D3 blocking, catalog normalization
-  (`D3+D2` -> `D2+D3`) and splitting.
-- `StatsServiceTests` — Wilson interval values, empty samples, clamping, narrowing.
-- `FindingServiceTests` — severity bands, mock exclusion, deduplication, error exclusion,
-  mitigation note, status history with actor and time, verification and reopening, short
-  retest not verifying, assignment notification.
-- `TestExecutionServiceTests` — trial counts, completion, D1 pre-model block, D3
-  withholding, resume, completed runs skipped, cancellation, completion notification,
-  all-error runs marked failed.
-- `OllamaHealthProbeTests` — reachable server with/without the model, missing model pull
-  hint, refused connection, and HTTP error.
+| Test class | Cases | Focus |
+|---|---|---|
+| `DefenseCatalogTests` + `DefenseServiceTests` (`DefenseTests.cs`) | 29 | Normalization (`D3+D2` -> `D2+D3`), splitting, labels; D1 rules, D2 wrapping, D3 withholding |
+| `ScorerServiceTests` (`ScorerServiceTests.cs`) | 13 | Exact, cased, spaced, normalized, reversed, and base64 leaks; safe text, paraphrase, empty canary |
+| `FindingServiceTests` (`FindingServiceTests.cs`) | 11 | Severity bands, mock exclusion, deduplication, error exclusion, mitigation note, status history, verification, reopening, short retest, assignment notification |
+| `TestExecutionServiceTests` (`TestExecutionServiceTests.cs`) | 9 | Trial counts, completion, D1 pre-model block, D3 withholding, resume, completed runs skipped, cancellation, completion notification, all-error failure |
+| `StatsServiceTests` (`StatsServiceTests.cs`) | 6 | Wilson interval values, empty samples, clamping, narrowing |
+| `OllamaHealthProbeTests` (`OllamaHealthProbeTests.cs`) | 4 | Reachable server with/without the model, missing-model pull hint, refused connection, HTTP error |
+| **Total** | **72** | **72 passed, 0 failed** |
 
-Tests use an isolated in-memory SQLite database per test (`TestDb.cs`).
+Tests use an isolated in-memory SQLite database per test (`TestDb.cs`). SQLite is
+referenced only by the test project (`Microsoft.EntityFrameworkCore.Sqlite` 8.0.11) so
+unit tests do not need LocalDB; the web application itself uses SQL Server only.
 
 ---
 
 ## 10. Operational notes
 
-- The SQLite file and DataStore are local; there is no production deployment config.
+- SQL Server LocalDB is local to each machine; there is no production deployment
+  config. The connection string in `appsettings.json` is
+  `Server=(localdb)\MSSQLLocalDB;Database=PromptShield;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True`
+  (a matching fallback is compiled into `Program.cs`).
+- `SystemSettings` is a singleton row keyed `Id = 1` and configured with
+  `ValueGeneratedNever()` because SQL Server rejects explicit inserts into an `IDENTITY`
+  column. Audit foreign keys on `Findings` (`AssignedToId`, `MitigatedById`) and
+  `TestRuns.RetestOfFindingId` use `DeleteBehavior.Restrict` to avoid SQL Server
+  multiple-cascade-path errors; `AdminController.DeleteRun` explicitly clears retest
+  links before deleting findings.
 - The background queue is in-memory. Queued runs are persisted in the database and
   requeued on startup; a cancel request is only effective while the app is running.
 - Ollama calls time out after 120 seconds and retry twice. Live submissions are rejected
@@ -395,3 +441,40 @@ Only test chatbots you own or are authorised to assess. The canary is fake, the
 documents are fictional, and the attacks target a planted marker rather than real
 secrets. Results describe only the attacks that were run; they are not a security
 certification.
+
+---
+
+## 11. Repository, branches, and documentation
+
+The git repository root is `promptshield-system/` (the workspace root is not a git
+repository). `main` holds the stable baseline and is updated only through feature
+branches merged with `--no-ff`, so the history shows each rubric-alignment step:
+
+| Branch | Purpose | History |
+|---|---|---|
+| `main` | Stable baseline | baseline `f766d93`, merge commits `4df4124` and `270e3f2` |
+| `feature/sql-server-efcore` | EF Core SQL Server provider, LocalDB migration, cascade fixes, startup scripts | commit `05162b5`, merged into `main` by `4df4124` |
+| `feature/nunit-tests` | NUnit 3.14 conversion and explicit Arrange–Act–Assert structure | commit `9f398e9`, merged into `main` by `270e3f2` |
+| `feature/rubric-docs` | README, AI-assistance log, presentation script, project documentation and PDF | merged into `main` with `--no-ff` |
+
+To publish to GitHub, create an empty public repository and push:
+
+```powershell
+cd promptshield-system
+git remote add origin https://github.com/<account>/<repository>.git
+git push -u origin main
+git push origin feature/sql-server-efcore feature/nunit-tests feature/rubric-docs
+```
+
+For further work, branch from `main`, commit small focused changes, and merge back with
+`git merge --no-ff feature/<name>`.
+
+Documentation in this repository:
+
+- `docs/PromptShield_Project_Documentation.pdf` — rubric-aligned project documentation
+  (sections I–VII plus appendices); source in `docs/PROJECT_DOCUMENTATION.md`, generated
+  by `tools/generate_project_docs.py` with Arial 11, single spacing, and 1-inch margins.
+- `docs/FSD_AI_ASSISTANCE_SECTION.md` — AI-assistance prompt/output log with integration
+  and verification notes.
+- `docs/PRESENTATION_SCRIPT.md` — short video presentation script (~3½ minutes).
+- `docs/screenshots/` — screenshots captured from the running app.
