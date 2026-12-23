@@ -12,7 +12,7 @@ public class ApplicationDbContextFactory : IDesignTimeDbContextFactory<Applicati
     public ApplicationDbContext CreateDbContext(string[] args)
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseSqlite("Data Source=promptshield.db")
+            .UseSqlServer("Server=(localdb)\\MSSQLLocalDB;Database=PromptShield;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True")
             .Options;
         return new ApplicationDbContext(options);
     }

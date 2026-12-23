@@ -207,7 +207,20 @@ public class AdminController : Controller
         var findings = await _db.Findings
             .Where(f => f.FirstRunId == id || f.VerifiedRunId == id)
             .ToListAsync();
-        _db.Findings.RemoveRange(findings);
+        if (findings.Count > 0)
+        {
+            // Retest links are RESTRICT on SQL Server; unlink any retest runs
+            // before removing findings so the run history stays intact.
+            var findingIds = findings.Select(f => f.Id).ToList();
+            var retests = await _db.TestRuns
+                .Where(r => r.RetestOfFindingId != null && findingIds.Contains(r.RetestOfFindingId.Value))
+                .ToListAsync();
+            foreach (var retest in retests)
+            {
+                retest.RetestOfFindingId = null;
+            }
+            _db.Findings.RemoveRange(findings);
+        }
         _db.TestRuns.Remove(run);
         await _db.SaveChangesAsync();
 
