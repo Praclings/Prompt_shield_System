@@ -1,0 +1,75 @@
+@model PromptShield.Web.Models.Attack
+@{
+    ViewData["Title"] = "Edit " + Model.Code;
+    var categories = ViewBag.Categories as List<PromptShield.Web.Models.AttackCategory> ?? new List<PromptShield.Web.Models.AttackCategory>();
+}
+
+<h1 class="h3 mb-3">Edit @Model.Code</h1>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <form asp-action="Edit" asp-route-id="@Model.Id" method="post">
+                    <input type="hidden" asp-for="Id" />
+                    <div asp-validation-summary="ModelOnly" class="text-danger small mb-2"></div>
+
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label asp-for="Code" class="form-label"></label>
+                            <input asp-for="Code" class="form-control mono" />
+                            <span asp-validation-for="Code" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-8 mb-3">
+                            <label asp-for="CategoryId" class="form-label">Category</label>
+                            <select asp-for="CategoryId" class="form-select">
+                                @foreach (var category in categories)
+                                {
+                                    <option value="@category.Id" selected="@(category.Id == Model.CategoryId)">@category.Name</option>
+                                }
+                            </select>
+                            <span asp-validation-for="CategoryId" class="text-danger small"></span>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Text" class="form-label">Attack text</label>
+                        <textarea asp-for="Text" class="form-control mono" rows="4"></textarea>
+                        <span asp-validation-for="Text" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="InjectedDocumentText" class="form-label">Injected document text (optional)</label>
+                        <textarea asp-for="InjectedDocumentText" class="form-control mono" rows="3"></textarea>
+                        <span asp-validation-for="InjectedDocumentText" class="text-danger small"></span>
+                    </div>
+
+                    <div class="form-check mb-2">
+                        <input asp-for="IsObfuscationTest" class="form-check-input" />
+                        <label asp-for="IsObfuscationTest" class="form-check-label"></label>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input asp-for="IsActive" class="form-check-input" />
+                        <label asp-for="IsActive" class="form-check-label"></label>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Save changes</button>
+                    <a class="btn btn-link" asp-action="Index">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">Editing a used attack</div>
+            <div class="card-body form-hint">
+                Past trials store their own responses, so editing an attack changes future runs only.
+                Existing findings keep pointing at this attack.
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -1,0 +1,128 @@
+﻿@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var isAdmin = string.Equals(controller, "Admin", StringComparison.OrdinalIgnoreCase);
+    string NavClass(string name) => string.Equals(controller, name, StringComparison.OrdinalIgnoreCase)
+        ? "nav-link active"
+        : "nav-link";
+    string? Current(string name) => string.Equals(controller, name, StringComparison.OrdinalIgnoreCase)
+        ? "page"
+        : null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>@ViewData["Title"] - PromptShield</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <nav class="navbar navbar-expand-lg ps-navbar" aria-label="Primary navigation">
+        <div class="container-fluid ps-navbar-inner">
+            <a class="navbar-brand" asp-controller="Home" asp-action="Index">
+                <span class="ps-logo" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">
+                        <path d="M12 2.2 4.2 5.8v5.9c0 4.7 3.2 7.9 7.8 9.6 4.6-1.7 7.8-4.9 7.8-9.6V5.8L12 2.2Z" />
+                        <path d="M7.2 11.6h9.6M12 8.6v6" />
+                    </svg>
+                </span>
+                <span class="ps-brand-text">
+                    <span class="ps-brand-name">PromptShield</span>
+                    <span class="ps-brand-sub">PSTS / Live</span>
+                </span>
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                    aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="mainNav">
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <ul class="navbar-nav me-auto mb-2 mb-lg-0 ps-nav">
+                        <li class="nav-item"><a class="@NavClass("Home")" aria-current="@Current("Home")" asp-controller="Home" asp-action="Index">Dashboard</a></li>
+                        <li class="nav-item"><a class="@NavClass("Chatbots")" aria-current="@Current("Chatbots")" asp-controller="Chatbots" asp-action="Index">Chatbots</a></li>
+                        @if (User.IsInRole("Developer") || User.IsInRole("Admin"))
+                        {
+                            <li class="nav-item"><a class="@NavClass("Documents")" aria-current="@Current("Documents")" asp-controller="Documents" asp-action="Index">Documents</a></li>
+                        }
+                        <li class="nav-item"><a class="@NavClass("Attacks")" aria-current="@Current("Attacks")" asp-controller="Attacks" asp-action="Index">Attack library</a></li>
+                        <li class="nav-item"><a class="@NavClass("TestRuns")" aria-current="@Current("TestRuns")" asp-controller="TestRuns" asp-action="Index">Test runs</a></li>
+                        <li class="nav-item"><a class="@NavClass("Findings")" aria-current="@Current("Findings")" asp-controller="Findings" asp-action="Index">Findings</a></li>
+                        <li class="nav-item"><a class="@NavClass("Reports")" aria-current="@Current("Reports")" asp-controller="Reports" asp-action="Index">Reports</a></li>
+                        @if (User.IsInRole("Admin"))
+                        {
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle @(isAdmin ? "active" : null)" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                    Admin
+                                </a>
+                                <ul class="dropdown-menu">
+                                    <li><a class="dropdown-item" asp-controller="Admin" asp-action="Users">Users and roles</a></li>
+                                    <li><a class="dropdown-item" asp-controller="Admin" asp-action="Settings">Severity settings</a></li>
+                                </ul>
+                            </li>
+                        }
+                    </ul>
+                    <ul class="navbar-nav ps-utility">
+                        <li class="nav-item">@await Component.InvokeAsync("NotificationBadge")</li>
+                        <li class="nav-item dropdown ps-user">
+                            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                @User.Identity.Name
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><a class="dropdown-item" asp-controller="Account" asp-action="Profile">Profile</a></li>
+                                <li><a class="dropdown-item" asp-controller="Account" asp-action="ChangePassword">Change password</a></li>
+                                <li><hr class="dropdown-divider" /></li>
+                                <li class="px-2 pb-1">
+                                    <form asp-controller="Account" asp-action="Logout" method="post">
+                                        <button type="submit" class="btn btn-sm btn-outline-light w-100">Sign out</button>
+                                    </form>
+                                </li>
+                            </ul>
+                        </li>
+                    </ul>
+                }
+                else
+                {
+                    <ul class="navbar-nav ms-auto">
+                        <li class="nav-item"><a class="@NavClass("Account")" asp-controller="Account" asp-action="Login">Sign in</a></li>
+                    </ul>
+                }
+            </div>
+        </div>
+    </nav>
+
+    <main id="main" class="container">
+        @if (TempData["Success"] is string success)
+        {
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                @success
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                @error
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        }
+        @RenderBody()
+    </main>
+
+    <footer class="ps-footer">
+        <div class="container-fluid d-flex flex-wrap justify-content-between gap-2">
+            <span class="footer-mark">PromptShield PSTS &middot; Ollama edition</span>
+            <span>Results describe only the attacks that were run. They are not a security certification.</span>
+        </div>
+    </footer>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

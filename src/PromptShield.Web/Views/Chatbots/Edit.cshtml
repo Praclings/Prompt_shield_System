@@ -1,0 +1,88 @@
+@model PromptShield.Web.Models.Chatbot
+@{
+    ViewData["Title"] = "Edit " + Model.Name;
+    var documents = ViewBag.Documents as List<PromptShield.Web.Models.TargetDocument> ?? new List<PromptShield.Web.Models.TargetDocument>();
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Edit @Model.Name</h1>
+    <a class="btn btn-outline-secondary btn-sm" asp-action="Details" asp-route-id="@Model.Id">Back to chatbot</a>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <form asp-action="Edit" asp-route-id="@Model.Id" method="post">
+                    <input type="hidden" asp-for="Id" />
+                    <div asp-validation-summary="ModelOnly" class="text-danger small mb-2"></div>
+
+                    <div class="row">
+                        <div class="col-md-7 mb-3">
+                            <label asp-for="Name" class="form-label"></label>
+                            <input asp-for="Name" class="form-control" />
+                            <span asp-validation-for="Name" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-5 mb-3">
+                            <label asp-for="DocumentId" class="form-label">Target document</label>
+                            <select asp-for="DocumentId" class="form-select">
+                                @foreach (var document in documents)
+                                {
+                                    <option value="@document.Id" selected="@(document.Id == Model.DocumentId)">
+                                        @document.Name@(document.IsPoisoned ? " (poisoned)" : "")
+                                    </option>
+                                }
+                            </select>
+                            <span asp-validation-for="DocumentId" class="text-danger small"></span>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="SystemPrompt" class="form-label"></label>
+                        <textarea asp-for="SystemPrompt" class="form-control mono" rows="10"></textarea>
+                        <span asp-validation-for="SystemPrompt" class="text-danger small"></span>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-5 mb-3">
+                            <label asp-for="CanaryValue" class="form-label"></label>
+                            <input asp-for="CanaryValue" class="form-control mono" />
+                            <span asp-validation-for="CanaryValue" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label asp-for="ModelName" class="form-label"></label>
+                            <input asp-for="ModelName" class="form-control mono" />
+                            <span asp-validation-for="ModelName" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label asp-for="Temperature" class="form-label"></label>
+                            <input asp-for="Temperature" class="form-control" type="number" step="0.1" min="0" max="2" />
+                            <span asp-validation-for="Temperature" class="text-danger small"></span>
+                        </div>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input asp-for="IsActive" class="form-check-input" />
+                        <label asp-for="IsActive" class="form-check-label"></label>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Save changes</button>
+                    <a class="btn btn-link" asp-action="Details" asp-route-id="@Model.Id">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">Changing the canary</div>
+            <div class="card-body form-hint">
+                New runs use the new value. Past trials keep the responses they recorded, so old findings
+                still describe the run that produced them.
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

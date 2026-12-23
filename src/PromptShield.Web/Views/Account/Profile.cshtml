@@ -1,0 +1,35 @@
+@model PromptShield.Web.ViewModels.ProfileViewModel
+@{
+    ViewData["Title"] = "Profile";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Profile</h1>
+    <a class="btn btn-outline-secondary btn-sm" asp-action="ChangePassword">Change password</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-3">Full name</dt>
+            <dd class="col-sm-9">@Model.User.FullName</dd>
+
+            <dt class="col-sm-3">Email</dt>
+            <dd class="col-sm-9">@Model.User.Email</dd>
+
+            <dt class="col-sm-3">Student number</dt>
+            <dd class="col-sm-9">@(string.IsNullOrWhiteSpace(Model.User.StudentNo) ? "—" : Model.User.StudentNo)</dd>
+
+            <dt class="col-sm-3">Role</dt>
+            <dd class="col-sm-9">
+                @foreach (var role in Model.Roles)
+                {
+                    <span class="badge badge-soft me-1">@role</span>
+                }
+            </dd>
+
+            <dt class="col-sm-3">Account ID</dt>
+            <dd class="col-sm-9 mono">@Model.User.Id</dd>
+        </dl>
+    </div>
+</div>

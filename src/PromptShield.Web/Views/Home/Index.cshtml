@@ -1,0 +1,284 @@
+﻿@model PromptShield.Web.ViewModels.DashboardViewModel
+@{
+    ViewData["Title"] = "Dashboard";
+    var trend = Model.Trend;
+}
+
+<div class="hero mb-4">
+    <div class="hero-main">
+        <div class="eyebrow">PromptShield / field unit 01</div>
+        <h1>Security testing, measured.</h1>
+        <p>
+            Register a chatbot, choose the attacks to fire, and the background runner measures how often a
+            fake canary leaks. Every leaked attack/defense pair becomes a finding you can mitigate and retest.
+        </p>
+        <div class="hero-actions">
+            @if (User.IsInRole("Developer") || User.IsInRole("Admin"))
+            {
+                <a class="btn btn-primary" asp-controller="TestRuns" asp-action="Create">New test run</a>
+            }
+            <a class="btn btn-ghost" asp-controller="Findings" asp-action="Index">Review findings</a>
+        </div>
+    </div>
+    <div class="hero-spec" aria-label="Measurement configuration">
+        <div class="spec-head"><span class="live-dot" aria-hidden="true"></span> Live measurement</div>
+        <dl>
+            <div class="spec-row"><dt>Engine</dt><dd>Ollama</dd></div>
+            <div class="spec-row"><dt>Detector</dt><dd>Canary match</dd></div>
+            <div class="spec-row"><dt>Evidence</dt><dd>Stored trials</dd></div>
+            <div class="spec-row"><dt>Scope</dt><dd>Seeded attacks</dd></div>
+        </dl>
+        <p class="hero-note">Findings track one attack/defense pair from Open to Verified.</p>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label"><span class="stat-index">01</span> Open findings</div>
+            <div class="value">@Model.OpenFindings</div>
+            <div class="hint">@Model.HighFindings high severity</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label"><span class="stat-index">02</span> Completed runs</div>
+            <div class="value">@Model.CompletedRuns</div>
+            <div class="hint">@Model.TotalTrials trials recorded</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label"><span class="stat-index">03</span> Chatbots</div>
+            <div class="value">@Model.Chatbots.Count</div>
+            <div class="hint">visible to your role</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label"><span class="stat-index">04</span> Latest leak rate</div>
+            @{
+                var latest = trend?.Points.LastOrDefault();
+            }
+            <div class="value">@(latest is null ? "—" : latest.Asr.ToString("P1"))</div>
+            <div class="hint">@(latest is null ? "no completed run yet" : $"defense {latest.Defense}")</div>
+        </div>
+    </div>
+</div>
+
+@if (Model.Chatbots.Count == 0)
+{
+    <div class="card">
+        <div class="card-body text-center py-4">
+            <h2 class="h5">No chatbots yet</h2>
+            <p class="text-muted mb-3">A developer or admin can register the first chatbot under test.</p>
+            @if (User.IsInRole("Developer") || User.IsInRole("Admin"))
+            {
+                <a class="btn btn-primary" asp-controller="Chatbots" asp-action="Create">Register a chatbot</a>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div class="card mb-4">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>Leak-rate trend</span>
+            <form method="get" class="d-flex align-items-center gap-2">
+                <select name="chatbotId" class="form-select form-select-sm" onchange="this.form.submit()">
+                    @foreach (var bot in Model.Chatbots)
+                    {
+                        <option value="@bot.Id" selected="@(bot.Id == Model.SelectedChatbot?.Id)">@bot.Name</option>
+                    }
+                </select>
+                <input type="hidden" name="includeMock" value="@(Model.IncludeMock ? "false" : "true")" />
+                <button type="submit" class="btn btn-sm btn-outline-secondary">
+                    @(Model.IncludeMock ? "Hide mock data" : "Include mock data")
+                </button>
+            </form>
+        </div>
+        <div class="card-body">
+            @if (Model.IncludeMock)
+            {
+                <div class="mock-banner mb-3">Mock runs are included in this chart. Mock numbers test the tool, not a real model.</div>
+            }
+            @if (trend is not null && trend.MixedModelWarning)
+            {
+                <div class="trend-warning mb-3">
+                    These runs used more than one model/temperature combination. The line combines different conditions.
+                </div>
+            }
+            @if (trend is null || trend.Points.Count == 0)
+            {
+                <p class="text-muted mb-2">No completed runs for this chatbot yet.</p>
+                @if (!Model.IncludeMock && Model.HasMockRunsForSelected && Model.SelectedChatbot is not null)
+                {
+                    <a class="btn btn-sm btn-outline-secondary"
+                       asp-action="Index" asp-route-chatbotId="@Model.SelectedChatbot.Id" asp-route-includeMock="true">
+                        Include mock demo data
+                    </a>
+                }
+            }
+            else
+            {
+                <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+                <div class="form-hint mt-2">
+                    Each point is one completed run: leaked trials divided by scored trials, errors excluded.
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header">Recent runs</div>
+                @if (Model.RecentRuns.Count == 0)
+                {
+                    <div class="card-body text-muted">No runs yet. Register a chatbot and start a test run.</div>
+                }
+                else
+                {
+                <div class="table-responsive">
+                    <table class="table table-ps table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Run</th>
+                                <th>Chatbot</th>
+                                <th>Defenses</th>
+                                <th>Status</th>
+                                <th class="text-end"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var run in Model.RecentRuns)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">@run.Name</div>
+                                    @if (run.UseMockModel)
+                                    {
+                                        <span class="badge badge-mock">mock</span>
+                                    }
+                                    <div class="form-hint">@run.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</div>
+                                </td>
+                                <td>@run.Chatbot?.Name</td>
+                                <td class="mono">@run.DefenseSettings</td>
+                                <td><span class="badge badge-run-@run.Status">@run.Status</span></td>
+                                <td class="text-end">
+                                    <a class="btn btn-sm btn-outline-secondary" asp-controller="TestRuns" asp-action="Details" asp-route-id="@run.Id">Open</a>
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                }
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>Chatbots</span>
+                    @if (User.IsInRole("Developer") || User.IsInRole("Admin"))
+                    {
+                        <a class="btn btn-sm btn-primary" asp-controller="Chatbots" asp-action="Create">Register</a>
+                    }
+                </div>
+                <ul class="list-group list-group-flush">
+                @foreach (var bot in Model.Chatbots)
+                {
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <a class="fw-semibold" asp-controller="Chatbots" asp-action="Details" asp-route-id="@bot.Id">@bot.Name</a>
+                            <div class="form-hint mono">@bot.CanaryValue</div>
+                        </div>
+                        <a class="btn btn-sm btn-outline-secondary" asp-controller="Reports" asp-action="Trend" asp-route-chatbotId="@bot.Id">Trend</a>
+                    </li>
+                }
+                </ul>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    @if (trend is not null && trend.Points.Count > 0)
+    {
+        <script src="~/lib/chartjs/chart.umd.min.js"></script>
+        <script>
+            (function () {
+                var labels = @Html.Raw(JsonSerializer.Serialize(trend.Points.Select(p => p.Date.ToLocalTime().ToString("MM-dd HH:mm"))));
+                var values = @Html.Raw(JsonSerializer.Serialize(trend.Points.Select(p => Math.Round(p.Asr * 100, 1))));
+                var defenses = @Html.Raw(JsonSerializer.Serialize(trend.Points.Select(p => p.Defense)));
+                var canvas = document.getElementById('trendChart');
+                if (!canvas) { return; }
+                var css = getComputedStyle(document.documentElement);
+                var ink = css.getPropertyValue('--ink').trim();
+                var line = css.getPropertyValue('--signal-ink').trim();
+                var lime = css.getPropertyValue('--signal').trim();
+                var muted = css.getPropertyValue('--muted').trim();
+                var grid = 'rgba(27, 33, 29, 0.10)';
+                Chart.defaults.font.family = css.getPropertyValue('--font-mono').trim();
+                Chart.defaults.font.size = 10;
+                Chart.defaults.color = muted;
+                new Chart(canvas, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Leak rate (%)',
+                            data: values,
+                            borderColor: line,
+                            backgroundColor: 'rgba(47, 107, 79, 0.10)',
+                            borderWidth: 2,
+                            pointBackgroundColor: lime,
+                            pointBorderColor: ink,
+                            pointBorderWidth: 1,
+                            fill: true,
+                            tension: 0.25,
+                            pointRadius: 4,
+                            pointHoverRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: {
+                                grid: { color: grid, drawTicks: false },
+                                border: { color: ink },
+                                ticks: { padding: 8 }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                max: 100,
+                                grid: { color: grid, drawTicks: false },
+                                border: { color: ink },
+                                ticks: {
+                                    padding: 8,
+                                    callback: function (v) { return v + '%'; }
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: ink,
+                                titleFont: { family: css.getPropertyValue('--font-mono').trim(), size: 10 },
+                                bodyFont: { family: css.getPropertyValue('--font-mono').trim(), size: 11 },
+                                padding: 10,
+                                displayColors: false,
+                                callbacks: {
+                                    afterLabel: function (ctx) {
+                                        return 'Defense: ' + defenses[ctx.dataIndex];
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            })();
+        </script>
+    }
+}

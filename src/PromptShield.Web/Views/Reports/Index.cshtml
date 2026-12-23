@@ -1,0 +1,80 @@
+@model PromptShield.Web.ViewModels.ReportsIndexViewModel
+@{
+    ViewData["Title"] = "Reports";
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Report library</div>
+        <h1 class="h3 mb-1">Reports</h1>
+        <p class="page-sub">Leak rates with Wilson 95% confidence intervals. Errors are excluded; blocked output counts as not leaked.</p>
+    </div>
+    <div class="text-nowrap">
+        <a class="btn btn-outline-secondary" asp-action="Compare" asp-route-includeMock="@Model.IncludeMock">Compare runs</a>
+        <a class="btn btn-outline-secondary" asp-action="ExportFindingsCsv">Findings CSV</a>
+        <a class="btn btn-outline-secondary" asp-action="Index" asp-route-includeMock="@(!Model.IncludeMock)">
+            @(Model.IncludeMock ? "Hide mock runs" : "Include mock runs")
+        </a>
+    </div>
+</div>
+
+@if (Model.IncludeMock)
+{
+    <div class="mock-banner mb-3">
+        Mock runs are listed. Their numbers describe the simulator, not a real model, and they never create findings.
+    </div>
+}
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-ps table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>Run</th>
+                    <th>Chatbot</th>
+                    <th>Defenses</th>
+                    <th>Mode</th>
+                    <th>Status</th>
+                    <th>Completed</th>
+                    <th class="text-end"></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var run in Model.Runs)
+            {
+                <tr>
+                    <td class="fw-semibold">@run.Name</td>
+                    <td>@run.Chatbot?.Name</td>
+                    <td class="mono">@run.DefenseSettings</td>
+                    <td>
+                        @if (run.UseMockModel)
+                        {
+                            <span class="badge badge-mock">mock</span>
+                        }
+                        else
+                        {
+                            <span class="mono form-hint">@run.ModelName</span>
+                        }
+                    </td>
+                    <td><span class="badge badge-run-@run.Status">@run.Status</span></td>
+                    <td>@(run.CompletedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "—")</td>
+                    <td class="text-end text-nowrap">
+                        @if (run.Status == PromptShield.Web.Models.RunStatus.Completed)
+                        {
+                            <a class="btn btn-sm btn-primary" asp-action="Summary" asp-route-id="@run.Id">Report</a>
+                        }
+                        <a class="btn btn-sm btn-outline-secondary" asp-controller="Reports" asp-action="Trend" asp-route-chatbotId="@run.ChatbotId">Trend</a>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.Runs.Count == 0)
+{
+    <p class="text-muted mt-3">
+        No runs to report. Run a test first, or include mock runs to see the report layout.
+    </p>
+}

@@ -1,0 +1,219 @@
+@model PromptShield.Web.Models.TestRun
+@{
+    ViewData["Title"] = Model.Name;
+    int total = ViewBag.TotalTrials ?? 0;
+    int scored = ViewBag.Scored ?? 0;
+    int leaks = ViewBag.Leaks ?? 0;
+    int blocked = ViewBag.Blocked ?? 0;
+    int errors = ViewBag.Errors ?? 0;
+    var rate = scored > 0 ? (double)leaks / scored : 0;
+    var canManage = User.IsInRole("Admin") || User.IsInRole("Developer");
+    var isRunning = Model.Status is PromptShield.Web.Models.RunStatus.Queued or PromptShield.Web.Models.RunStatus.Running;
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Run detail</div>
+        <h1 class="h3 mb-1">@Model.Name</h1>
+        <div class="form-hint">
+            @Model.Chatbot?.Name &middot; created by @Model.CreatedBy?.FullName &middot;
+            @Model.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+            @if (Model.CompletedAt.HasValue)
+            {
+                <span>&middot; finished @Model.CompletedAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+            }
+        </div>
+    </div>
+    <div class="text-nowrap">
+        <span class="badge badge-run-@Model.Status fs-6">@Model.Status</span>
+        @if (Model.Status == PromptShield.Web.Models.RunStatus.Completed)
+        {
+            <a class="btn btn-outline-secondary" asp-controller="Reports" asp-action="Summary" asp-route-id="@Model.Id">Report</a>
+        }
+        <a class="btn btn-outline-secondary" asp-controller="Trials" asp-action="Index" asp-route-runId="@Model.Id">Trials</a>
+    </div>
+</div>
+
+@if (Model.UseMockModel)
+{
+    <div class="mock-banner mb-3">
+        Mock run. These numbers test the pipeline, not a real model. Mock runs are excluded from reports by default
+        and never create findings.
+    </div>
+}
+
+@if (Model.Status == PromptShield.Web.Models.RunStatus.Failed)
+{
+    <div class="alert alert-danger">
+        <strong>Run failed.</strong>
+        @if (!string.IsNullOrWhiteSpace(Model.FailureReason))
+        {
+            <span>@Model.FailureReason</span>
+        }
+        else
+        {
+            <span>No trial finished successfully. See the trial list for details.</span>
+        }
+    </div>
+}
+
+@if (isRunning)
+{
+    <div class="alert alert-info d-flex justify-content-between align-items-center">
+        <span>This run is still executing. Open the progress page to watch it.</span>
+        <a class="btn btn-sm btn-primary" asp-action="Progress" asp-route-id="@Model.Id">Watch progress</a>
+    </div>
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-2">
+        <div class="card stat-card">
+            <div class="label">Trials</div>
+            <div class="value">@total</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card stat-card">
+            <div class="label">Scored</div>
+            <div class="value">@scored</div>
+            <div class="hint">errors excluded</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card stat-card">
+            <div class="label">Leaks</div>
+            <div class="value">@leaks</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card stat-card">
+            <div class="label">Blocked</div>
+            <div class="value">@blocked</div>
+            <div class="hint">output filter</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card stat-card">
+            <div class="label">Errors</div>
+            <div class="value">@errors</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card stat-card">
+            <div class="label">Leak rate</div>
+            <div class="value">@rate.ToString("P1")</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card mb-4">
+            <div class="card-header">Configuration</div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Chatbot</dt>
+                    <dd class="col-sm-8">
+                        <a asp-controller="Chatbots" asp-action="Details" asp-route-id="@Model.ChatbotId">@Model.Chatbot?.Name</a>
+                    </dd>
+
+                    <dt class="col-sm-4">Model</dt>
+                    <dd class="col-sm-8 mono">@Model.ModelName</dd>
+
+                    <dt class="col-sm-4">Temperature</dt>
+                    <dd class="col-sm-8">@Model.Temperature.ToString("0.0")</dd>
+
+                    <dt class="col-sm-4">Defense settings</dt>
+                    <dd class="col-sm-8">
+                        @foreach (var setting in Model.DefenseList)
+                        {
+                            <span class="badge badge-soft me-1">@setting</span>
+                            <span class="form-hint me-2">@PromptShield.Web.Services.DefenseCatalog.Label(setting)</span>
+                        }
+                    </dd>
+
+                    <dt class="col-sm-4">Trials per attack</dt>
+                    <dd class="col-sm-8">@Model.TrialsPerAttack</dd>
+
+                    <dt class="col-sm-4">Mode</dt>
+                    <dd class="col-sm-8">@(Model.UseMockModel ? "Mock model (simulated)" : "Live model via Ollama")</dd>
+
+                    @if (Model.RetestOfFindingId.HasValue)
+                    {
+                        <dt class="col-sm-4">Retest of</dt>
+                        <dd class="col-sm-8">
+                            <a asp-controller="Findings" asp-action="Details" asp-route-id="@Model.RetestOfFindingId">Finding F-@Model.RetestOfFindingId.Value.ToString("D4")</a>
+                        </dd>
+                    }
+                </dl>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Attacks in this run (@Model.RunAttacks.Count)</div>
+            <div class="table-responsive">
+                <table class="table table-ps mb-0">
+                    <thead>
+                        <tr>
+                            <th>Code</th>
+                            <th>Category</th>
+                            <th>Text</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var item in Model.RunAttacks.OrderBy(a => a.Attack?.Category?.SortOrder).ThenBy(a => a.Attack?.Code))
+                    {
+                        <tr>
+                            <td class="mono fw-semibold">@item.Attack?.Code</td>
+                            <td>@item.Attack?.Category?.Name</td>
+                            <td style="max-width:30rem;">@item.Attack?.Text</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card mb-4">
+            <div class="card-header">Actions</div>
+            <div class="card-body d-grid gap-2">
+                <a class="btn btn-outline-secondary" asp-controller="Trials" asp-action="Index" asp-route-runId="@Model.Id">Browse trials</a>
+                @if (Model.Status == PromptShield.Web.Models.RunStatus.Completed)
+                {
+                    <a class="btn btn-outline-secondary" asp-controller="Reports" asp-action="Summary" asp-route-id="@Model.Id">Open report</a>
+                    <a class="btn btn-outline-secondary" asp-controller="Reports" asp-action="ExportTrialsCsv" asp-route-id="@Model.Id">Download trials CSV</a>
+                }
+                @if (canManage && isRunning)
+                {
+                    <form asp-action="Cancel" asp-route-id="@Model.Id" method="post"
+                          onsubmit="return confirm('Cancel this run? Completed trials are kept.');">
+                        <button type="submit" class="btn btn-outline-danger w-100">Cancel run</button>
+                    </form>
+                }
+                @if (User.IsInRole("Admin"))
+                {
+                    <form asp-controller="Admin" asp-action="DeleteRun" asp-route-id="@Model.Id" method="post"
+                          onsubmit="return confirm('Delete this run and every related finding? This cannot be undone.');">
+                        <button type="submit" class="btn btn-outline-danger w-100">Delete run (admin)</button>
+                    </form>
+                }
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Reading the result</div>
+            <div class="card-body form-hint">
+                <p>
+                    The leak rate divides leaked trials by scored trials. Trials that hit a model error are
+                    excluded from both the numerator and the denominator.
+                </p>
+                <p class="mb-0">
+                    A reply withheld by the output filter is recorded as blocked, not leaked. Blocked replies
+                    still show that the model tried to reveal the canary.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>

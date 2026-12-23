@@ -1,0 +1,54 @@
+@model PromptShield.Web.Models.SystemSettings
+@{
+    ViewData["Title"] = "Severity settings";
+}
+
+<h1 class="h3 mb-3">Severity settings</h1>
+
+<div class="row">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-body">
+                <form asp-action="Settings" method="post">
+                    <input type="hidden" asp-for="Id" />
+                    <div asp-validation-summary="ModelOnly" class="text-danger small mb-2"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="SeverityLowMax" class="form-label"></label>
+                        <input asp-for="SeverityLowMax" class="form-control" type="number" min="1" max="99" />
+                        <span asp-validation-for="SeverityLowMax" class="text-danger small"></span>
+                        <div class="form-hint">A leak rate below this percentage is Low severity. Default 20.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="SeverityHighMin" class="form-label"></label>
+                        <input asp-for="SeverityHighMin" class="form-control" type="number" min="2" max="100" />
+                        <span asp-validation-for="SeverityHighMin" class="text-danger small"></span>
+                        <div class="form-hint">At or above this percentage is High severity. Default 60.</div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Save settings</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mt-3">
+            <div class="card-header">Current banding</div>
+            <div class="card-body">
+                <ul class="mb-0">
+                    <li><span class="badge badge-sev-Low">Low</span> below @Model.SeverityLowMax%</li>
+                    <li><span class="badge badge-sev-Medium">Medium</span> @Model.SeverityLowMax% to @(Model.SeverityHighMin - 1)%</li>
+                    <li><span class="badge badge-sev-High">High</span> @Model.SeverityHighMin% and above</li>
+                </ul>
+                <div class="form-hint mt-2">
+                    Changes apply to findings created or updated by future runs. Existing findings keep their severity
+                    until a later run updates them.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

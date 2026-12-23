@@ -1,0 +1,70 @@
+@model List<PromptShield.Web.Models.Chatbot>
+@{
+    ViewData["Title"] = "Chatbots";
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Targets</div>
+        <h1 class="h3 mb-1">Chatbots</h1>
+        <p class="page-sub">Each chatbot is the target under test: a system prompt, a canary, a model, and a document.</p>
+    </div>
+    @if (User.IsInRole("Developer") || User.IsInRole("Admin"))
+    {
+        <a class="btn btn-primary" asp-action="Create">Register chatbot</a>
+    }
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-ps table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Owner</th>
+                    <th>Canary</th>
+                    <th>Model</th>
+                    <th>Document</th>
+                    <th>Status</th>
+                    <th class="text-end"></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var bot in Model)
+            {
+                <tr>
+                    <td class="fw-semibold">
+                        <a asp-action="Details" asp-route-id="@bot.Id">@bot.Name</a>
+                    </td>
+                    <td>@bot.Owner?.FullName</td>
+                    <td class="mono">@bot.CanaryValue</td>
+                    <td class="mono">@bot.ModelName</td>
+                    <td>@bot.Document?.Name</td>
+                    <td>
+                        @if (bot.IsActive)
+                        {
+                            <span class="badge badge-sev-Low">active</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-sev-Medium">inactive</span>
+                        }
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-sm btn-outline-secondary" asp-action="Details" asp-route-id="@bot.Id">Open</a>
+                        @if (User.IsInRole("Admin") || (User.IsInRole("Developer") && User.Identity?.Name == bot.Owner?.Email))
+                        {
+                            <a class="btn btn-sm btn-outline-secondary" asp-action="Edit" asp-route-id="@bot.Id">Edit</a>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.Count == 0)
+{
+    <p class="text-muted mt-3">No chatbots registered yet.</p>
+}

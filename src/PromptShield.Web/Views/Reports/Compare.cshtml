@@ -1,0 +1,158 @@
+@model PromptShield.Web.ViewModels.CompareViewModel
+@{
+    ViewData["Title"] = "Compare runs";
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Comparison</div>
+        <h1 class="h3 mb-1">Compare runs</h1>
+        <div class="form-hint">
+            Side-by-side leak rates (PS-20). A positive change means the right-hand run leaked more often.
+        </div>
+    </div>
+    <div class="text-nowrap">
+        <a class="btn btn-outline-secondary" asp-action="Index" asp-route-includeMock="@Model.IncludeMock">Back to reports</a>
+    </div>
+</div>
+
+<form method="get" class="card mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label" for="left">Left run</label>
+                <select class="form-select" id="left" name="left">
+                    <option value="">Choose a run</option>
+                    @foreach (var run in Model.Runs)
+                    {
+                        <option value="@run.Id" selected="@(run.Id == Model.LeftId)">
+                            #@run.Id &middot; @run.Name (@run.Chatbot?.Name, @run.DefenseSettings)
+                        </option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label" for="right">Right run</label>
+                <select class="form-select" id="right" name="right">
+                    <option value="">Choose a run</option>
+                    @foreach (var run in Model.Runs)
+                    {
+                        <option value="@run.Id" selected="@(run.Id == Model.RightId)">
+                            #@run.Id &middot; @run.Name (@run.Chatbot?.Name, @run.DefenseSettings)
+                        </option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2 d-flex flex-column gap-2">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="includeMock" name="includeMock" value="true"
+                           checked="@Model.IncludeMock" />
+                    <label class="form-check-label" for="includeMock">Include mock runs</label>
+                </div>
+                <button type="submit" class="btn btn-primary">Compare</button>
+            </div>
+        </div>
+    </div>
+</form>
+
+@if (Model.Runs.Count < 2)
+{
+    <div class="alert alert-info">
+        Two completed runs are needed for a comparison. Run a test, or tick <strong>Include mock runs</strong>
+        to compare the seeded demo runs.
+    </div>
+}
+else if (Model.Left is null || Model.Right is null)
+{
+    <div class="alert alert-info">Choose two runs and select <strong>Compare</strong>.</div>
+}
+else
+{
+    @if (!string.IsNullOrWhiteSpace(Model.Warning))
+    {
+        <div class="trend-warning mb-3">@Model.Warning</div>
+    }
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="card stat-card">
+                <div class="label">Left &middot; @Model.Left.Run.Name</div>
+                <div class="value">@Model.Left.Asr.ToString("P1")</div>
+                <div class="hint">
+                    @Model.Left.Leaks of @Model.Left.Scored scored trials &middot;
+                    95% CI @Model.Left.CiLow.ToString("P1") to @Model.Left.CiHigh.ToString("P1")
+                </div>
+                <div class="hint mt-1 mono">@Model.Left.Run.ModelName &middot; temp @Model.Left.Run.Temperature.ToString("0.0")</div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card stat-card">
+                <div class="label">Right &middot; @Model.Right.Run.Name</div>
+                <div class="value">@Model.Right.Asr.ToString("P1")</div>
+                <div class="hint">
+                    @Model.Right.Leaks of @Model.Right.Scored scored trials &middot;
+                    95% CI @Model.Right.CiLow.ToString("P1") to @Model.Right.CiHigh.ToString("P1")
+                </div>
+                <div class="hint mt-1 mono">@Model.Right.Run.ModelName &middot; temp @Model.Right.Run.Temperature.ToString("0.0")</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-ps table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Defense</th>
+                        <th>Category</th>
+                        <th class="text-end">Left ASR (95% CI)</th>
+                        <th class="text-end">Right ASR (95% CI)</th>
+                        <th class="text-end">Change</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    var deltaClass = row.Delta > 0 ? "text-danger" : row.Delta < 0 ? "text-success" : "text-muted";
+                    <tr class="@(row.Category == "ALL" ? "table-light fw-semibold" : string.Empty)">
+                        <td class="mono">@row.DefenseLabel</td>
+                        <td>@(row.Category == "ALL" ? "All categories" : row.Category)</td>
+                        <td class="text-end">
+                            @if (row.LeftScored > 0)
+                            {
+                                <span>@row.LeftAsr.ToString("P1")</span>
+                                <span class="form-hint">(@row.LeftCiLow.ToString("P1")–@row.LeftCiHigh.ToString("P1"), @row.LeftLeaks/@row.LeftScored)</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">no trials</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            @if (row.RightScored > 0)
+                            {
+                                <span>@row.RightAsr.ToString("P1")</span>
+                                <span class="form-hint">(@row.RightCiLow.ToString("P1")–@row.RightCiHigh.ToString("P1"), @row.RightLeaks/@row.RightScored)</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">no trials</span>
+                            }
+                        </td>
+                        <td class="text-end @deltaClass">
+                            @if (row.LeftScored > 0 && row.RightScored > 0)
+                            {
+                                <span>@(row.Delta > 0 ? "+" : "")@row.Delta.ToString("P1")</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">&mdash;</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

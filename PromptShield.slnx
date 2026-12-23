@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PromptShield.Web/PromptShield.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PromptShield.Tests/PromptShield.Tests.csproj" />
+  </Folder>
+</Solution>

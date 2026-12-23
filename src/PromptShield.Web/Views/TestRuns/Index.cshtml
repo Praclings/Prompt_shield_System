@@ -1,0 +1,106 @@
+@model List<PromptShield.Web.Models.TestRun>
+@{
+    ViewData["Title"] = "Test runs";
+    var status = ViewBag.Status as PromptShield.Web.Models.RunStatus?;
+    var includeMock = ViewBag.IncludeMock as bool? ?? true;
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Run log</div>
+        <h1 class="h3 mb-1">Test runs</h1>
+        <p class="page-sub">Runs execute one at a time in the background. Completed runs feed reports and findings.</p>
+    </div>
+    @if (User.IsInRole("Developer") || User.IsInRole("Admin"))
+    {
+        <a class="btn btn-primary" asp-action="Create">New test run</a>
+    }
+</div>
+
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label form-hint mb-1">Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">Any status</option>
+                    @foreach (var value in Enum.GetValues<PromptShield.Web.Models.RunStatus>())
+                    {
+                        <option value="@value" selected="@(status == value)">@value</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label form-hint mb-1">Mock runs</label>
+                <select name="includeMock" class="form-select form-select-sm">
+                    <option value="true" selected="@includeMock">Include</option>
+                    <option value="false" selected="@(!includeMock)">Hide</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary w-100">Apply</button>
+                <a class="btn btn-sm btn-outline-secondary" asp-action="Index">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-ps table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>Run</th>
+                    <th>Chatbot</th>
+                    <th>Defenses</th>
+                    <th>Trials</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th class="text-end"></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var run in Model)
+            {
+                <tr>
+                    <td>
+                        <div class="fw-semibold">@run.Name</div>
+                        @if (run.UseMockModel)
+                        {
+                            <span class="badge badge-mock">mock</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-soft mono">@run.ModelName</span>
+                        }
+                    </td>
+                    <td>@run.Chatbot?.Name</td>
+                    <td class="mono">@run.DefenseSettings</td>
+                    <td>@run.TrialsPerAttack per attack</td>
+                    <td><span class="badge badge-run-@run.Status">@run.Status</span></td>
+                    <td>@run.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                    <td class="text-end text-nowrap">
+                        @if (run.Status is PromptShield.Web.Models.RunStatus.Queued or PromptShield.Web.Models.RunStatus.Running)
+                        {
+                            <a class="btn btn-sm btn-outline-secondary" asp-action="Progress" asp-route-id="@run.Id">Progress</a>
+                        }
+                        else
+                        {
+                            <a class="btn btn-sm btn-outline-secondary" asp-action="Details" asp-route-id="@run.Id">Open</a>
+                        }
+                        @if (run.Status == PromptShield.Web.Models.RunStatus.Completed && !run.UseMockModel)
+                        {
+                            <a class="btn btn-sm btn-outline-secondary" asp-controller="Reports" asp-action="Summary" asp-route-id="@run.Id">Report</a>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.Count == 0)
+{
+    <p class="text-muted mt-3">No runs match this filter.</p>
+}

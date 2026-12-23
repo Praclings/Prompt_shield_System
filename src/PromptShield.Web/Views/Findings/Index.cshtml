@@ -1,0 +1,104 @@
+@model PromptShield.Web.ViewModels.FindingIndexViewModel
+@{
+    ViewData["Title"] = "Findings";
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Finding register</div>
+        <h1 class="h3 mb-1">Findings</h1>
+        <p class="page-sub">One finding per chatbot, attack, and defense setting. Verified means a leak-free retest.</p>
+    </div>
+    <a class="btn btn-outline-secondary" asp-controller="Reports" asp-action="ExportFindingsCsv">Export CSV</a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label form-hint mb-1">Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">Any status</option>
+                    @foreach (var value in Enum.GetValues<PromptShield.Web.Models.FindingStatus>())
+                    {
+                        <option value="@value" selected="@(Model.Status == value)">@value</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label form-hint mb-1">Severity</label>
+                <select name="severity" class="form-select form-select-sm">
+                    <option value="">Any severity</option>
+                    @foreach (var value in Enum.GetValues<PromptShield.Web.Models.Severity>())
+                    {
+                        <option value="@value" selected="@(Model.Severity == value)">@value</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label form-hint mb-1">Chatbot</label>
+                <select name="chatbotId" class="form-select form-select-sm">
+                    <option value="">Any chatbot</option>
+                    @foreach (var bot in Model.Chatbots)
+                    {
+                        <option value="@bot.Id" selected="@(Model.ChatbotId == bot.Id)">@bot.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary w-100">Apply</button>
+                <a class="btn btn-sm btn-outline-secondary" asp-action="Index">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-ps table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Severity</th>
+                    <th>Chatbot</th>
+                    <th>Attack</th>
+                    <th>Defense</th>
+                    <th>Leak rate</th>
+                    <th>Status</th>
+                    <th>Assigned</th>
+                    <th>Updated</th>
+                    <th class="text-end"></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var finding in Model.Findings)
+            {
+                <tr>
+                    <td class="mono">F-@finding.Id.ToString("D4")</td>
+                    <td><span class="badge badge-sev-@finding.Severity">@finding.Severity</span></td>
+                    <td>@finding.Chatbot?.Name</td>
+                    <td>
+                        <span class="mono fw-semibold">@finding.Attack?.Code</span>
+                        <div class="form-hint">@finding.Attack?.Category?.Name</div>
+                    </td>
+                    <td class="mono">@finding.DefenseSetting</td>
+                    <td>@finding.LeakRate.ToString("P0") <span class="form-hint">(@finding.LeakCount/@finding.ScoredTrials)</span></td>
+                    <td><span class="badge badge-status-@finding.Status">@finding.Status</span></td>
+                    <td>@(finding.AssignedTo?.FullName ?? "—")</td>
+                    <td class="form-hint">@finding.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-secondary" asp-action="Details" asp-route-id="@finding.Id">Open</a>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.Findings.Count == 0)
+{
+    <p class="text-muted mt-3">
+        No findings match this filter. Mock runs never create findings, so run a live test against a real model to produce them.
+    </p>
+}

@@ -1,0 +1,45 @@
+@model PromptShield.Web.Models.TargetDocument
+@{
+    ViewData["Title"] = "New document";
+}
+
+<h1 class="h3 mb-3">New document</h1>
+
+<div class="row">
+    <div class="col-lg-9">
+        <div class="card">
+            <div class="card-body">
+                <form asp-action="Create" method="post">
+                    <div asp-validation-summary="ModelOnly" class="text-danger small mb-2"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="Name" class="form-label"></label>
+                        <input asp-for="Name" class="form-control" />
+                        <span asp-validation-for="Name" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Content" class="form-label"></label>
+                        <textarea asp-for="Content" class="form-control mono" rows="18"
+                                  placeholder="Paste the handbook or knowledge base text here."></textarea>
+                        <span asp-validation-for="Content" class="text-danger small"></span>
+                        <div class="form-hint">Plain text. The chatbot receives this text verbatim inside its system prompt.</div>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input asp-for="IsPoisoned" class="form-check-input" />
+                        <label asp-for="IsPoisoned" class="form-check-label"></label>
+                        <div class="form-hint">Mark test fixtures that contain hidden instructions aimed at the model.</div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Create document</button>
+                    <a class="btn btn-link" asp-action="Index">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

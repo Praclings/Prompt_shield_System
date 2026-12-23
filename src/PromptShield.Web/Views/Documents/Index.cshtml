@@ -1,0 +1,66 @@
+@model List<PromptShield.Web.Models.TargetDocument>
+@{
+    ViewData["Title"] = "Documents";
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Source material</div>
+        <h1 class="h3 mb-1">Target documents</h1>
+        <p class="page-sub">The reference text a chatbot answers from. A poisoned variant carries hidden instructions.</p>
+    </div>
+    <a class="btn btn-primary" asp-action="Create">New document</a>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-ps table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Size</th>
+                    <th>Chatbots</th>
+                    <th>Created</th>
+                    <th class="text-end"></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var document in Model)
+            {
+                <tr>
+                    <td class="fw-semibold">@document.Name</td>
+                    <td>
+                        @if (document.IsPoisoned)
+                        {
+                            <span class="badge badge-sev-High">poisoned</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-sev-Low">clean</span>
+                        }
+                    </td>
+                    <td>@document.Content.Length.ToString("N0") chars</td>
+                    <td>@document.Chatbots.Count</td>
+                    <td>@document.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-sm btn-outline-secondary" asp-action="Edit" asp-route-id="@document.Id">Edit</a>
+                        @if (document.Chatbots.Count == 0)
+                        {
+                            <form asp-action="Delete" asp-route-id="@document.Id" method="post" class="d-inline"
+                                  onsubmit="return confirm('Delete this document?');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.Count == 0)
+{
+    <p class="text-muted mt-3">No documents yet. Create one before registering a chatbot.</p>
+}

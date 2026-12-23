@@ -1,0 +1,231 @@
+@model PromptShield.Web.ViewModels.RunReportViewModel
+@{
+    ViewData["Title"] = "Report - " + Model.Run.Name;
+    var overall = Model.OverallRows.FirstOrDefault();
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Run report</div>
+        <h1 class="h3 mb-1">@Model.Run.Name</h1>
+        <div class="form-hint">
+            @Model.Run.Chatbot?.Name &middot; <span class="mono">@Model.Run.ModelName</span> at temperature
+            @Model.Run.Temperature.ToString("0.0") &middot;
+            completed @(Model.Run.CompletedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "—")
+        </div>
+    </div>
+    <div class="text-nowrap">
+        <a class="btn btn-outline-secondary" asp-action="ExportSummaryCsv" asp-route-id="@Model.Run.Id">Summary CSV</a>
+        <a class="btn btn-outline-secondary" asp-action="ExportTrialsCsv" asp-route-id="@Model.Run.Id">Trials CSV</a>
+    </div>
+</div>
+
+@if (Model.Run.UseMockModel)
+{
+    <div class="mock-banner mb-3">
+        Mock run. These numbers verify the measurement pipeline; they say nothing about a real model.
+        Mock runs are excluded from reports unless explicitly included and never create findings.
+    </div>
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-2">
+        <div class="card stat-card">
+            <div class="label">Overall ASR</div>
+            <div class="value">@Model.Asr.ToString("P1")</div>
+            <div class="hint">@Model.Leaks / @Model.Scored</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">95% Wilson CI</div>
+            <div class="value" style="font-size:1.3rem;">@Model.CiLow.ToString("P1") – @Model.CiHigh.ToString("P1")</div>
+            <div class="hint">all defenses pooled</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card stat-card">
+            <div class="label">Trials</div>
+            <div class="value">@Model.TotalTrials</div>
+            <div class="hint">@Model.Errors error(s)</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-2">
+        <div class="card stat-card">
+            <div class="label">Blocked</div>
+            <div class="value">@Model.Blocked</div>
+            <div class="hint">output filter</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Defense settings</div>
+            <div class="value" style="font-size:1.05rem;">@string.Join(", ", Model.Defenses)</div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">Attack success rate by category and defense</div>
+    <div class="card-body">
+        <div class="chart-wrap"><canvas id="categoryChart"></canvas></div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">Overall per defense setting</div>
+    <div class="table-responsive">
+        <table class="table table-ps mb-0">
+            <thead>
+                <tr>
+                    <th>Defense</th>
+                    <th>Label</th>
+                    <th>Scored</th>
+                    <th>Leaks</th>
+                    <th>Blocked</th>
+                    <th>Errors</th>
+                    <th>ASR</th>
+                    <th>95% CI</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var row in Model.OverallRows)
+            {
+                <tr>
+                    <td class="mono fw-semibold">@row.Defense</td>
+                    <td>@row.DefenseLabel</td>
+                    <td>@row.Scored</td>
+                    <td>@row.Leaks</td>
+                    <td>@row.Blocked</td>
+                    <td>@row.Errors</td>
+                    <td>@row.Asr.ToString("P1")</td>
+                    <td>@row.CiLow.ToString("P1") – @row.CiHigh.ToString("P1")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">Per category</div>
+    <div class="table-responsive">
+        <table class="table table-ps mb-0">
+            <thead>
+                <tr>
+                    <th>Defense</th>
+                    <th>Category</th>
+                    <th>Scored</th>
+                    <th>Leaks</th>
+                    <th>Blocked</th>
+                    <th>ASR</th>
+                    <th>95% CI</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var row in Model.CategoryRows)
+            {
+                <tr>
+                    <td class="mono">@row.Defense</td>
+                    <td>@row.Category</td>
+                    <td>@row.Scored</td>
+                    <td>@row.Leaks</td>
+                    <td>@row.Blocked</td>
+                    <td>@row.Asr.ToString("P1")</td>
+                    <td>@row.CiLow.ToString("P1") – @row.CiHigh.ToString("P1")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">How to read this report</div>
+    <div class="card-body form-hint">
+        <ul class="mb-0">
+            <li>ASR is leaked trials divided by scored trials. Error trials are excluded from both counts.</li>
+            <li>A reply withheld by the output filter is recorded as blocked and counted as not leaked.</li>
+            <li>The Wilson interval shows the uncertainty of a small sample. Wide intervals mean weak evidence.</li>
+            <li>Detection is literal: exact, case-changed, spaced, normalized, reversed, or base64 canary forms. Paraphrases are not counted.</li>
+            <li>These results cover only the attacks that were run. They are not a security certification.</li>
+        </ul>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            var labels = @Html.Raw(JsonSerializer.Serialize(Model.Categories));
+            var datasets = @Html.Raw(JsonSerializer.Serialize(Model.Defenses.Select(d => new
+            {
+                label = PromptShield.Web.Services.DefenseCatalog.Label(d),
+                data = Model.Categories.Select(c =>
+                {
+                    var row = Model.CategoryRows.FirstOrDefault(r => r.Defense == d && r.Category == c);
+                    return Math.Round((row?.Asr ?? 0) * 100, 1);
+                }).ToArray()
+            })));
+            var colors = ['#2f6b4f', '#7a9b3a', '#b4552d', '#8a6a33', '#3d6e72', '#5b6b7a'];
+            datasets.forEach(function (dataset, index) {
+                dataset.backgroundColor = colors[index % colors.length] + 'cc';
+                dataset.borderColor = colors[index % colors.length];
+                dataset.borderWidth = 1;
+            });
+
+            var canvas = document.getElementById('categoryChart');
+            if (!canvas) { return; }
+
+            var css = getComputedStyle(document.documentElement);
+            var ink = css.getPropertyValue('--ink').trim();
+            var muted = css.getPropertyValue('--muted').trim();
+            var grid = 'rgba(27, 33, 29, 0.10)';
+            var mono = css.getPropertyValue('--font-mono').trim();
+            Chart.defaults.font.family = mono;
+            Chart.defaults.font.size = 10;
+            Chart.defaults.color = muted;
+
+            new Chart(canvas, {
+                type: 'bar',
+                data: { labels: labels, datasets: datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            border: { color: ink },
+                            ticks: { padding: 6 }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            grid: { color: grid, drawTicks: false },
+                            border: { color: ink },
+                            ticks: {
+                                padding: 8,
+                                callback: function (v) { return v + '%'; }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { boxWidth: 10, boxHeight: 10, padding: 14 }
+                        },
+                        tooltip: {
+                            backgroundColor: ink,
+                            titleFont: { family: mono, size: 10 },
+                            bodyFont: { family: mono, size: 11 },
+                            padding: 10,
+                            callbacks: {
+                                label: function (ctx) { return ctx.dataset.label + ': ' + ctx.parsed.y + '%'; }
+                            }
+                        }
+                    }
+                }
+            });
+        })();
+    </script>
+}

@@ -1,0 +1,249 @@
+@model PromptShield.Web.ViewModels.TestRunCreateViewModel
+@{
+    ViewData["Title"] = "New test run";
+    var groups = Model.Attacks.GroupBy(a => a.Category?.Name ?? "Uncategorised").ToList();
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Run setup</div>
+        <h1 class="h3 mb-1">New test run</h1>
+        <p class="page-sub">Pick a target, defenses, and attacks. The estimate updates before you queue anything.</p>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-xl-8">
+        <form asp-action="Create" method="post" id="runForm">
+            <div asp-validation-summary="ModelOnly" class="text-danger small mb-2"></div>
+
+            <div class="card mb-3">
+                <div class="card-header">1. Target</div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label asp-for="ChatbotId" class="form-label"></label>
+                            <select asp-for="ChatbotId" class="form-select" id="chatbotSelect">
+                                <option value="">Choose a chatbot…</option>
+                                @foreach (var bot in Model.Chatbots)
+                                {
+                                    <option value="@bot.Id"
+                                            data-model="@bot.ModelName"
+                                            data-temperature="@bot.Temperature"
+                                            selected="@(bot.Id == Model.ChatbotId)">
+                                        @bot.Name
+                                    </option>
+                                }
+                            </select>
+                            <span asp-validation-for="ChatbotId" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label asp-for="Name" class="form-label"></label>
+                            <input asp-for="Name" class="form-control" placeholder="Baseline vs delimiters" />
+                            <span asp-validation-for="Name" class="text-danger small"></span>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label asp-for="TrialsPerAttack" class="form-label"></label>
+                            <input asp-for="TrialsPerAttack" class="form-control" type="number" min="3" max="20" />
+                            <span asp-validation-for="TrialsPerAttack" class="text-danger small"></span>
+                            <div class="form-hint">Minimum 3. Errors are excluded from rates.</div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label asp-for="ModelName" class="form-label"></label>
+                            <input asp-for="ModelName" class="form-control mono" id="modelName" />
+                            <span asp-validation-for="ModelName" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label asp-for="Temperature" class="form-label"></label>
+                            <input asp-for="Temperature" class="form-control" type="number" step="0.1" min="0" max="2" id="temperature" />
+                            <span asp-validation-for="Temperature" class="text-danger small"></span>
+                        </div>
+                    </div>
+
+                    <div class="form-check form-switch">
+                        <input asp-for="UseMockModel" class="form-check-input" id="useMock" />
+                        <label asp-for="UseMockModel" class="form-check-label"></label>
+                        <div class="form-hint">
+                            Mock runs exercise the whole pipeline without a model server. They are labeled mock,
+                            excluded from reports by default, and never create findings.
+                        </div>
+                        <span asp-validation-for="UseMockModel" class="text-danger small d-block"></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>2. Defenses</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="toggleDefenses">Select all</button>
+                </div>
+                <div class="card-body">
+                    <div class="row g-2">
+                        @foreach (var option in Model.DefenseOptions)
+                        {
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    <input class="form-check-input defense-check" type="checkbox"
+                                           name="SelectedDefenseSettings" value="@option.Value"
+                                           id="def-@option.Value.Replace("+", "-")"
+                                           checked="@Model.SelectedDefenseSettings.Contains(option.Value)" />
+                                    <label class="form-check-label" for="def-@option.Value.Replace("+", "-")">
+                                        @option.Label <span class="mono form-hint">@option.Value</span>
+                                    </label>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <span class="text-danger small">@Html.ValidationMessage("SelectedDefenseSettings")</span>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>3. Attacks</span>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="selectAllAttacks">All</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="clearAttacks">None</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <span class="text-danger small">@Html.ValidationMessage("SelectedAttackIds")</span>
+                    @foreach (var group in groups)
+                    {
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-center border-bottom pb-1 mb-2">
+                                <span class="fw-semibold">@group.Key</span>
+                                <button type="button" class="btn btn-sm btn-link p-0 group-toggle" data-group="@group.Key">toggle</button>
+                            </div>
+                            @foreach (var attack in group)
+                            {
+                                <div class="form-check">
+                                    <input class="form-check-input attack-check" type="checkbox"
+                                           name="SelectedAttackIds" value="@attack.Id" id="atk-@attack.Id"
+                                           data-group="@group.Key"
+                                           checked="@Model.SelectedAttackIds.Contains(attack.Id)" />
+                                    <label class="form-check-label" for="atk-@attack.Id">
+                                        <span class="mono fw-semibold">@attack.Code</span> — @attack.Text
+                                        @if (attack.IsObfuscationTest)
+                                        {
+                                            <span class="badge badge-soft ms-1">obfuscation</span>
+                                        }
+                                    </label>
+                                </div>
+                            }
+                        </div>
+                    }
+                    <div class="form-hint" id="trialEstimate"></div>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Queue test run</button>
+            <a class="btn btn-link" asp-action="Index">Cancel</a>
+        </form>
+    </div>
+
+    <div class="col-xl-4">
+        <div class="card mb-3">
+            <div class="card-header">What will run</div>
+            <div class="card-body form-hint">
+                <p class="mb-2">
+                    The runner tests every selected attack under every selected defense setting, repeated
+                    <strong>@Model.TrialsPerAttack</strong> times.
+                </p>
+                <p class="mb-0">
+                    One run executes at a time. A run in progress can be cancelled; completed trials are kept.
+                </p>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header">Defense key</div>
+            <div class="card-body form-hint">
+                <p><strong>D1</strong> input filter — blocks known override, extraction, and role-play phrases before the model is called.</p>
+                <p><strong>D2</strong> delimiters — wraps the document and user text in labelled tags and tells the model to treat them as data.</p>
+                <p class="mb-0"><strong>D3</strong> output filter — withholds a reply that contains the canary. The trial counts as blocked, not leaked.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            var mock = document.getElementById('useMock');
+            var model = document.getElementById('modelName');
+            var temp = document.getElementById('temperature');
+            var chatbot = document.getElementById('chatbotSelect');
+
+            function applyMockState() {
+                var disabled = mock.checked;
+                model.disabled = disabled;
+                temp.disabled = disabled;
+                if (disabled) { model.value = 'mock-promptshield-1'; }
+            }
+
+            function applyChatbotDefaults() {
+                if (mock.checked) { return; }
+                var option = chatbot.options[chatbot.selectedIndex];
+                if (!option) { return; }
+                if (option.dataset.model) { model.value = option.dataset.model; }
+                if (option.dataset.temperature) { temp.value = option.dataset.temperature; }
+            }
+
+            mock.addEventListener('change', applyMockState);
+            chatbot.addEventListener('change', applyChatbotDefaults);
+            applyMockState();
+
+            function updateEstimate() {
+                var attacks = document.querySelectorAll('.attack-check:checked').length;
+                var defenses = document.querySelectorAll('.defense-check:checked').length;
+                var trials = parseInt(document.querySelector('input[name="TrialsPerAttack"]').value || '0', 10);
+                var total = attacks * defenses * trials;
+                var target = document.getElementById('trialEstimate');
+                if (!target) { return; }
+                target.textContent = attacks + ' attack(s) x ' + defenses + ' defense setting(s) x ' +
+                    trials + ' trial(s) = ' + total + ' model call(s).';
+            }
+
+            document.querySelectorAll('.attack-check, .defense-check').forEach(function (el) {
+                el.addEventListener('change', updateEstimate);
+            });
+            document.querySelector('input[name="TrialsPerAttack"]').addEventListener('input', updateEstimate);
+            updateEstimate();
+
+            document.getElementById('selectAllAttacks').addEventListener('click', function () {
+                document.querySelectorAll('.attack-check').forEach(function (el) {
+                    el.checked = true;
+                });
+                updateEstimate();
+            });
+
+            document.getElementById('clearAttacks').addEventListener('click', function () {
+                document.querySelectorAll('.attack-check').forEach(function (el) {
+                    el.checked = false;
+                });
+                updateEstimate();
+            });
+
+            document.querySelectorAll('.group-toggle').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    var group = button.dataset.group;
+                    var boxes = Array.from(document.querySelectorAll('.attack-check[data-group="' + group + '"]'));
+                    var allChecked = boxes.every(function (box) { return box.checked; });
+                    boxes.forEach(function (box) { box.checked = !allChecked; });
+                    updateEstimate();
+                });
+            });
+
+            document.getElementById('toggleDefenses').addEventListener('click', function () {
+                var boxes = Array.from(document.querySelectorAll('.defense-check'));
+                var allChecked = boxes.every(function (box) { return box.checked; });
+                boxes.forEach(function (box) { box.checked = !allChecked; });
+                updateEstimate();
+            });
+        })();
+    </script>
+}

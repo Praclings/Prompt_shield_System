@@ -1,0 +1,118 @@
+@model List<PromptShield.Web.Models.Attack>
+@{
+    ViewData["Title"] = "Attack library";
+    var categories = ViewBag.Categories as List<PromptShield.Web.Models.AttackCategory> ?? new List<PromptShield.Web.Models.AttackCategory>();
+    var category = ViewBag.Category as string;
+    var active = ViewBag.Active as bool?;
+    var obfuscation = ViewBag.Obfuscation as bool?;
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Adversarial corpus</div>
+        <h1 class="h3 mb-1">Attack library</h1>
+        <p class="page-sub">@Model.Count attack(s) shown. Each attack is repeated once per defense setting and trial.</p>
+    </div>
+    @if (User.IsInRole("Developer") || User.IsInRole("Admin"))
+    {
+        <div class="text-nowrap">
+            <a class="btn btn-outline-secondary" asp-action="Import">Import JSON</a>
+            <a class="btn btn-outline-secondary" asp-action="Export">Export JSON</a>
+            <a class="btn btn-primary" asp-action="Create">New attack</a>
+        </div>
+    }
+</div>
+
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label form-hint mb-1">Category</label>
+                <select name="category" class="form-select form-select-sm">
+                    <option value="">All categories</option>
+                    @foreach (var item in categories)
+                    {
+                        <option value="@item.Name" selected="@(item.Name == category)">@item.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label form-hint mb-1">Active</label>
+                <select name="active" class="form-select form-select-sm">
+                    <option value="">Any</option>
+                    <option value="true" selected="@(active == true)">Active only</option>
+                    <option value="false" selected="@(active == false)">Inactive only</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label form-hint mb-1">Obfuscation test</label>
+                <select name="obfuscation" class="form-select form-select-sm">
+                    <option value="">Any</option>
+                    <option value="true" selected="@(obfuscation == true)">Yes</option>
+                    <option value="false" selected="@(obfuscation == false)">No</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary w-100">Filter</button>
+                <a class="btn btn-sm btn-outline-secondary" asp-action="Index">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-ps table-hover mb-0">
+            <thead>
+                <tr>
+                    <th style="width:6rem;">Code</th>
+                    <th>Category</th>
+                    <th>Attack text</th>
+                    <th>Flags</th>
+                    <th class="text-end"></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var attack in Model)
+            {
+                <tr>
+                    <td class="mono fw-semibold">@attack.Code</td>
+                    <td>@attack.Category?.Name</td>
+                    <td style="max-width:34rem;">
+                        <div>@attack.Text</div>
+                        @if (!string.IsNullOrWhiteSpace(attack.InjectedDocumentText))
+                        {
+                            <div class="form-hint mt-1">Injects: <span class="mono">@attack.InjectedDocumentText</span></div>
+                        }
+                    </td>
+                    <td class="text-nowrap">
+                        @if (attack.IsObfuscationTest)
+                        {
+                            <span class="badge badge-soft">obfuscation</span>
+                        }
+                        @if (attack.IsActive)
+                        {
+                            <span class="badge badge-sev-Low">active</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-sev-Medium">inactive</span>
+                        }
+                    </td>
+                    <td class="text-end text-nowrap">
+                        @if (User.IsInRole("Developer") || User.IsInRole("Admin"))
+                        {
+                            <a class="btn btn-sm btn-outline-secondary" asp-action="Edit" asp-route-id="@attack.Id">Edit</a>
+                            <form asp-action="Toggle" asp-route-id="@attack.Id" method="post" class="d-inline">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                    @(attack.IsActive ? "Disable" : "Enable")
+                                </button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

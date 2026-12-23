@@ -1,0 +1,14 @@
+@{
+    ViewData["Title"] = "Access denied";
+}
+
+<div class="row justify-content-center mt-5">
+    <div class="col-lg-6 text-center">
+        <h1 class="h3">Access denied</h1>
+        <p class="text-muted">
+            Your role does not allow this action. Reviewers can read and comment but cannot change
+            chatbots, runs, or findings. Developers can only manage their own chatbots and runs.
+        </p>
+        <a class="btn btn-primary" asp-controller="Home" asp-action="Index">Back to dashboard</a>
+    </div>
+</div>

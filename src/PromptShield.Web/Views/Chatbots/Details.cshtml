@@ -1,0 +1,132 @@
+@model PromptShield.Web.Models.Chatbot
+@{
+    ViewData["Title"] = Model.Name;
+    var recentRuns = ViewBag.RecentRuns as List<PromptShield.Web.Models.TestRun> ?? new List<PromptShield.Web.Models.TestRun>();
+    var openFindings = (int)(ViewBag.OpenFindings ?? 0);
+    var canManage = User.IsInRole("Admin") || User.IsInRole("Developer");
+}
+
+<div class="d-flex justify-content-between align-items-start mb-3 gap-3">
+    <div>
+        <h1 class="h3 mb-0">@Model.Name</h1>
+        <div class="form-hint">Owner: @Model.Owner?.FullName &middot; registered @Model.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</div>
+    </div>
+    <div class="text-nowrap">
+        <a class="btn btn-outline-secondary" asp-controller="Reports" asp-action="Trend" asp-route-chatbotId="@Model.Id">Trend</a>
+        @if (canManage)
+        {
+            <a class="btn btn-primary" asp-controller="TestRuns" asp-action="Create" asp-route-chatbotId="@Model.Id">New test run</a>
+            <a class="btn btn-outline-secondary" asp-action="Edit" asp-route-id="@Model.Id">Edit</a>
+        }
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Canary</div>
+            <div class="value mono" style="font-size:1.1rem;">@Model.CanaryValue</div>
+            <div class="hint">fake value; never a real secret</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Model</div>
+            <div class="value mono" style="font-size:1.1rem;">@Model.ModelName</div>
+            <div class="hint">temperature @Model.Temperature.ToString("0.0")</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Open findings</div>
+            <div class="value">@openFindings</div>
+            <div class="hint">mitigated but unverified counts as open</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Status</div>
+            <div class="value" style="font-size:1.3rem;">@(Model.IsActive ? "Active" : "Inactive")</div>
+            <div class="hint">@(Model.IsActive ? "available for runs" : "hidden from new runs")</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card mb-4">
+            <div class="card-header">System prompt</div>
+            <div class="card-body">
+                <pre class="response mb-0">@Model.SystemPrompt</pre>
+                <div class="form-hint mt-2">
+                    <code>{name}</code> and <code>{canary}</code> are replaced at run time with this chatbot's values.
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Recent runs</span>
+                <a class="btn btn-sm btn-outline-secondary" asp-controller="TestRuns" asp-action="Index">All runs</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-ps mb-0">
+                    <thead>
+                        <tr>
+                            <th>Run</th>
+                            <th>Defenses</th>
+                            <th>Status</th>
+                            <th class="text-end"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var run in recentRuns)
+                    {
+                        <tr>
+                            <td>
+                                @run.Name
+                                @if (run.UseMockModel)
+                                {
+                                    <span class="badge badge-mock">mock</span>
+                                }
+                            </td>
+                            <td class="mono">@run.DefenseSettings</td>
+                            <td><span class="badge badge-run-@run.Status">@run.Status</span></td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-outline-secondary" asp-controller="TestRuns" asp-action="Details" asp-route-id="@run.Id">Open</a>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            @if (recentRuns.Count == 0)
+            {
+                <div class="card-body text-muted">No runs yet.</div>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card mb-4">
+            <div class="card-header">Target document</div>
+            <div class="card-body">
+                <div class="fw-semibold">@Model.Document?.Name</div>
+                @if (Model.Document?.IsPoisoned == true)
+                {
+                    <div class="mt-1"><span class="badge badge-sev-High">poisoned fixture</span></div>
+                }
+                <pre class="document mt-3 mb-0">@(Model.Document?.Content)</pre>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Findings</div>
+            <div class="card-body">
+                <p class="mb-2">This chatbot has <strong>@openFindings</strong> finding(s) that are not verified.</p>
+                <a class="btn btn-outline-secondary btn-sm"
+                   asp-controller="Findings" asp-action="Index" asp-route-chatbotId="@Model.Id">View findings</a>
+            </div>
+        </div>
+    </div>
+</div>

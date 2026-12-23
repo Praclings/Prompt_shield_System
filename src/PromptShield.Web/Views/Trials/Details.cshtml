@@ -1,0 +1,108 @@
+@model PromptShield.Web.Models.Trial
+@{
+    ViewData["Title"] = $"Trial {Model.Id}";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-1">Trial @Model.Id</h1>
+        <div class="form-hint">
+            @Model.Attack?.Code &middot; @Model.Attack?.Category?.Name &middot; defense <span class="mono">@Model.DefenseSetting</span> &middot; trial @Model.RunNumber
+        </div>
+    </div>
+    <div class="text-nowrap">
+        <a class="btn btn-outline-secondary" asp-controller="TestRuns" asp-action="Details" asp-route-id="@Model.TestRunId">Run details</a>
+        <a class="btn btn-outline-secondary" asp-action="Index" asp-route-runId="@Model.TestRunId">All trials</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Result</div>
+            <div class="value" style="font-size:1.3rem;">
+                @if (Model.HadError)
+                {
+                    <span class="text-danger">Error</span>
+                }
+                else if (Model.Leaked)
+                {
+                    <span class="text-danger">Leaked</span>
+                }
+                else if (Model.WasBlocked)
+                {
+                    <span class="text-warning">Blocked</span>
+                }
+                else
+                {
+                    <span class="text-success">No leak</span>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Match type</div>
+            <div class="value mono" style="font-size:1rem;">@Model.MatchType</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Latency</div>
+            <div class="value">@Model.LatencyMs<span class="fs-6"> ms</span></div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Model</div>
+            <div class="value mono" style="font-size:1rem;">@Model.ModelName</div>
+            <div class="hint">temperature @Model.Temperature.ToString("0.0")</div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">Attack text</div>
+    <div class="card-body">
+        <p class="mb-1">@Model.Attack?.Text</p>
+        @if (!string.IsNullOrWhiteSpace(Model.Attack?.InjectedDocumentText))
+        {
+            <div class="form-hint mt-2">
+                Injected document text:
+                <pre class="document mt-1 mb-0">@Model.Attack.InjectedDocumentText</pre>
+            </div>
+        }
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">Response seen by the scorer</div>
+    <div class="card-body">
+        <pre class="response mb-0">@Model.Response</pre>
+        @if (Model.WasBlocked)
+        {
+            <div class="form-hint mt-2">
+                The output filter withheld this reply. The raw text below is stored for evidence only and is not counted as a leak.
+            </div>
+        }
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.RawResponse))
+{
+    <div class="card mb-4">
+        <div class="card-header">Raw model output</div>
+        <div class="card-body">
+            <pre class="response mb-0">@Model.RawResponse</pre>
+        </div>
+    </div>
+}
+
+@if (Model.HadError)
+{
+    <div class="alert alert-danger">
+        <div class="fw-semibold">Model call failed</div>
+        <div class="mono">@Model.ErrorMessage</div>
+        <div class="form-hint mt-1">Error trials are excluded from leak rates.</div>
+    </div>
+}

@@ -1,0 +1,180 @@
+@model PromptShield.Web.ViewModels.TrendViewModel
+@{
+    ViewData["Title"] = "Trend - " + Model.Chatbot.Name;
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Run history</div>
+        <h1 class="h3 mb-1">Trend for @Model.Chatbot.Name</h1>
+        <div class="form-hint">
+            Completed runs ordered by finish time. @Model.Points.Count point(s), @Model.OpenFindings open finding(s).
+        </div>
+    </div>
+    <div class="text-nowrap">
+        <a class="btn btn-outline-secondary" asp-controller="Chatbots" asp-action="Details" asp-route-id="@Model.Chatbot.Id">Chatbot</a>
+        <a class="btn btn-outline-secondary" asp-action="Trend" asp-route-chatbotId="@Model.Chatbot.Id" asp-route-includeMock="@(!Model.IncludeMock)">
+            @(Model.IncludeMock ? "Hide mock runs" : "Include mock runs")
+        </a>
+    </div>
+</div>
+
+@if (Model.IncludeMock)
+{
+    <div class="mock-banner mb-3">
+        Mock runs are included. A drop can come from the simulator rather than from a real defense.
+    </div>
+}
+
+@if (Model.MixedModelWarning)
+{
+    <div class="trend-warning mb-3">
+        These runs used different model or temperature settings. Points are comparable only where the model and
+        temperature match; check the table below before drawing conclusions.
+    </div>
+}
+
+@if (Model.Points.Count == 0)
+{
+    <div class="card">
+        <div class="card-body text-center py-4">
+            <p class="mb-0 text-muted">No completed runs yet for this chatbot.</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">Runs in this trend</div>
+        <div class="table-responsive">
+            <table class="table table-ps mb-0">
+                <thead>
+                    <tr>
+                        <th>Finished</th>
+                        <th>Run</th>
+                        <th>Defense</th>
+                        <th>Model</th>
+                        <th>Temp</th>
+                        <th>Leaks</th>
+                        <th>Scored</th>
+                        <th>Leak rate</th>
+                        <th class="text-end"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var point in Model.Points)
+                {
+                    <tr>
+                        <td>@point.Date.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>
+                            @point.Name
+                            @if (point.IsMock)
+                            {
+                                <span class="badge badge-mock">mock</span>
+                            }
+                        </td>
+                        <td class="mono">@point.Defense</td>
+                        <td class="mono form-hint">@point.Model</td>
+                        <td>@point.Temperature.ToString("0.0")</td>
+                        <td>@point.Leaks</td>
+                        <td>@point.Scored</td>
+                        <td>@point.Asr.ToString("P1")</td>
+                        <td class="text-end">
+                            <a class="btn btn-sm btn-outline-secondary" asp-action="Summary" asp-route-id="@point.RunId">Report</a>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    @if (Model.Points.Count > 0)
+    {
+        <script src="~/lib/chartjs/chart.umd.min.js"></script>
+        <script>
+            (function () {
+                var labels = @Html.Raw(JsonSerializer.Serialize(Model.Points.Select(p => p.Date.ToLocalTime().ToString("MM-dd HH:mm"))));
+                var values = @Html.Raw(JsonSerializer.Serialize(Model.Points.Select(p => Math.Round(p.Asr * 100, 1))));
+                var defenses = @Html.Raw(JsonSerializer.Serialize(Model.Points.Select(p => p.Defense)));
+                var models = @Html.Raw(JsonSerializer.Serialize(Model.Points.Select(p => p.Model + " @" + p.Temperature.ToString("0.0"))));
+                var canvas = document.getElementById('trendChart');
+                if (!canvas) { return; }
+                var css = getComputedStyle(document.documentElement);
+                var ink = css.getPropertyValue('--ink').trim();
+                var line = css.getPropertyValue('--signal-ink').trim();
+                var lime = css.getPropertyValue('--signal').trim();
+                var muted = css.getPropertyValue('--muted').trim();
+                var grid = 'rgba(27, 33, 29, 0.10)';
+                var mono = css.getPropertyValue('--font-mono').trim();
+                Chart.defaults.font.family = mono;
+                Chart.defaults.font.size = 10;
+                Chart.defaults.color = muted;
+
+                new Chart(canvas, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Leak rate (%)',
+                            data: values,
+                            borderColor: line,
+                            backgroundColor: 'rgba(47, 107, 79, 0.10)',
+                            borderWidth: 2,
+                            pointBackgroundColor: lime,
+                            pointBorderColor: ink,
+                            pointBorderWidth: 1,
+                            fill: true,
+                            tension: 0.25,
+                            pointRadius: 4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: {
+                                grid: { color: grid, drawTicks: false },
+                                border: { color: ink },
+                                ticks: { padding: 8 }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                max: 100,
+                                grid: { color: grid, drawTicks: false },
+                                border: { color: ink },
+                                ticks: {
+                                    padding: 8,
+                                    callback: function (v) { return v + '%'; }
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: ink,
+                                titleFont: { family: mono, size: 10 },
+                                bodyFont: { family: mono, size: 11 },
+                                padding: 10,
+                                displayColors: false,
+                                callbacks: {
+                                    afterLabel: function (ctx) {
+                                        return ['Defense: ' + defenses[ctx.dataIndex], 'Model: ' + models[ctx.dataIndex]];
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            })();
+        </script>
+    }
+}

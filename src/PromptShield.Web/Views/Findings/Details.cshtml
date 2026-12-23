@@ -1,0 +1,285 @@
+@model PromptShield.Web.ViewModels.FindingDetailsViewModel
+@{
+    ViewData["Title"] = $"Finding F-{Model.Finding.Id:D4}";
+    var finding = Model.Finding;
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Finding record</div>
+        <h1 class="h3 mb-1">
+            F-@finding.Id.ToString("D4")
+            <span class="badge badge-sev-@finding.Severity align-middle">@finding.Severity</span>
+            <span class="badge badge-status-@finding.Status align-middle">@finding.Status</span>
+        </h1>
+        <div class="form-hint">
+            @finding.Chatbot?.Name &middot; <span class="mono">@finding.Attack?.Code</span>
+            (@finding.Attack?.Category?.Name) &middot; defense <span class="mono">@finding.DefenseSetting</span>
+        </div>
+    </div>
+    <div class="text-nowrap">
+        <a class="btn btn-outline-secondary" asp-controller="TestRuns" asp-action="Details" asp-route-id="@finding.FirstRunId">First run</a>
+        @if (finding.VerifiedRunId.HasValue)
+        {
+            <a class="btn btn-outline-secondary" asp-controller="TestRuns" asp-action="Details" asp-route-id="@finding.VerifiedRunId">Verified run</a>
+        }
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Leak rate</div>
+            <div class="value">@finding.LeakRate.ToString("P0")</div>
+            <div class="hint">
+                @finding.LeakCount of @finding.ScoredTrials scored trials@(finding.Status == PromptShield.Web.Models.FindingStatus.Verified ? " in the discovery run" : "")
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Severity</div>
+            <div class="value" style="font-size:1.3rem;">@finding.Severity</div>
+            <div class="hint">Low &lt;20% · Medium 20–59% · High ≥60%</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Assigned to</div>
+            <div class="value" style="font-size:1.05rem;">@(finding.AssignedTo?.FullName ?? "Unassigned")</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card stat-card">
+            <div class="label">Updated</div>
+            <div class="value" style="font-size:1.05rem;">@finding.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card mb-4">
+            <div class="card-header">Attack</div>
+            <div class="card-body">
+                <p class="mb-1">@finding.Attack?.Text</p>
+                @if (!string.IsNullOrWhiteSpace(finding.Attack?.InjectedDocumentText))
+                {
+                    <pre class="document mt-2 mb-0">@finding.Attack.InjectedDocumentText</pre>
+                }
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header">Workflow</div>
+            <div class="card-body">
+                <ol class="mb-0 ps-3">
+                    <li class="@(finding.Status != PromptShield.Web.Models.FindingStatus.Open ? "text-muted" : "")">
+                        <strong>Open</strong> — the run leaked this canary under this defense.
+                    </li>
+                    <li class="@(finding.Status == PromptShield.Web.Models.FindingStatus.Open ? "text-muted" : "")">
+                        <strong>Mitigated</strong> — a developer applied a fix and wrote a note.
+                    </li>
+                    <li class="@(finding.Status != PromptShield.Web.Models.FindingStatus.Verified ? "text-muted" : "")">
+                        <strong>Verified</strong> — a retest with at least the original trial count produced zero leaks.
+                    </li>
+                </ol>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(finding.MitigationNote))
+        {
+            <div class="card mb-4">
+                <div class="card-header">Mitigation note</div>
+                <div class="card-body">
+                    <p class="mb-2">@finding.MitigationNote</p>
+                    <div class="form-hint">
+                        @if (finding.MitigatedBy is not null && finding.MitigatedAt.HasValue)
+                        {
+                            <text>Recorded by @finding.MitigatedBy.FullName on @finding.MitigatedAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</text>
+                        }
+                        else if (finding.MitigatedBy is not null)
+                        {
+                            <text>Recorded by @finding.MitigatedBy.FullName</text>
+                        }
+                        else if (finding.MitigatedAt.HasValue)
+                        {
+                            <text>Recorded on @finding.MitigatedAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</text>
+                        }
+                        else
+                        {
+                            <text>No actor or time recorded; this note predates audit tracking.</text>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (Model.StatusChanges.Count > 0)
+        {
+            <div class="card mb-4">
+                <div class="card-header">Status history</div>
+                <div class="table-responsive">
+                    <table class="table table-ps table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th>When</th>
+                                <th>Change</th>
+                                <th>By</th>
+                                <th>Note</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var change in Model.StatusChanges)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@change.ChangedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                                <td class="text-nowrap">
+                                    <span class="badge badge-status-@change.FromStatus">@change.FromStatus</span>
+                                    &rarr;
+                                    <span class="badge badge-status-@change.ToStatus">@change.ToStatus</span>
+                                </td>
+                                <td>@(change.ChangedBy?.FullName ?? "—")</td>
+                                <td class="form-hint">@change.Note</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+
+        <div class="card">
+            <div class="card-header">Discussion (@Model.Comments.Count)</div>
+            <div class="card-body">
+                @foreach (var comment in Model.Comments)
+                {
+                    <div class="border-bottom pb-2 mb-2">
+                        <div class="d-flex justify-content-between">
+                            <span class="fw-semibold">@comment.User?.FullName</span>
+                            <span class="form-hint">@comment.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                        </div>
+                        <div>@comment.Text</div>
+                    </div>
+                }
+
+                @if (Model.Comments.Count == 0)
+                {
+                    <p class="text-muted">No comments yet.</p>
+                }
+
+                @if (Model.CanComment)
+                {
+                    <form asp-action="Comment" asp-route-id="@finding.Id" method="post" class="mt-3">
+                        <label class="form-label" for="commentText">Add a comment</label>
+                        <textarea class="form-control" id="commentText" name="text" rows="3"
+                                  placeholder="Reviewer notes, reproduction details, or verification reasoning."></textarea>
+                        <button type="submit" class="btn btn-primary btn-sm mt-2">Post comment</button>
+                    </form>
+                }
+                else
+                {
+                    <div class="form-hint mt-2">Your role can read this finding but not comment on it.</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        @if (Model.CanEdit)
+        {
+            <div class="card mb-4">
+                <div class="card-header">Mark mitigated</div>
+                <div class="card-body">
+                    @if (finding.Status == PromptShield.Web.Models.FindingStatus.Verified)
+                    {
+                        <p class="text-muted mb-0">This finding is verified. No further mitigation is needed.</p>
+                    }
+                    else
+                    {
+                        <form asp-action="Mitigate" asp-route-id="@finding.Id" method="post">
+                            <label class="form-label" for="mitigationNote">What changed?</label>
+                            <textarea class="form-control" id="mitigationNote" name="note" rows="3"
+                                      placeholder="Example: prompt now refuses canary requests; output filter D3 enabled."></textarea>
+                            <button type="submit" class="btn btn-primary btn-sm mt-2">Save mitigation</button>
+                        </form>
+                        <div class="form-hint mt-2">
+                            A note is required. Saving sets the status to Mitigated so a retest can run.
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header">Assign</div>
+                <div class="card-body">
+                    <form asp-action="Assign" asp-route-id="@finding.Id" method="post" class="d-flex gap-2">
+                        <select name="userId" class="form-select form-select-sm" aria-label="Assignee">
+                            <option value="">Choose a user…</option>
+                            @foreach (var user in Model.Users)
+                            {
+                                <option value="@user.Id" selected="@(user.Id == finding.AssignedToId)">@user.FullName</option>
+                            }
+                        </select>
+                        <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap">Assign</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header">Verify with a retest</div>
+                <div class="card-body">
+                    @if (finding.Status == PromptShield.Web.Models.FindingStatus.Mitigated)
+                    {
+                        <p class="form-hint">
+                            The retest reruns <span class="mono">@finding.Attack?.Code</span> against
+                            <strong>@finding.Chatbot?.Name</strong> under defense <span class="mono">@finding.DefenseSetting</span>,
+                            with at least the original trial count.
+                        </p>
+                        <form asp-controller="TestRuns" asp-action="Retest" asp-route-findingId="@finding.Id" method="post">
+                            <button type="submit" class="btn btn-primary w-100">Queue verification retest</button>
+                        </form>
+                    }
+                    else if (finding.Status == PromptShield.Web.Models.FindingStatus.Verified)
+                    {
+                        <p class="mb-2 text-success fw-semibold">Verified by a leak-free retest.</p>
+                        <div class="form-hint">
+                            The leak rate and severity above come from the run that found the weakness.
+                            The verification run recorded no leaks and is linked at the top of this page.
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted mb-0">Mark the finding mitigated first. The retest is how a fix becomes verified.</p>
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="alert alert-secondary">
+                Your role has read-only access to this finding.
+            </div>
+        }
+
+        <div class="card">
+            <div class="card-header">Other open findings on this chatbot</div>
+            <ul class="list-group list-group-flush">
+                @foreach (var related in Model.RelatedFindings)
+                {
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <a class="fw-semibold" asp-action="Details" asp-route-id="@related.Id">F-@related.Id.ToString("D4")</a>
+                            <span class="form-hint mono">@related.Attack?.Code · @related.DefenseSetting</span>
+                        </div>
+                        <span class="badge badge-sev-@related.Severity">@related.Severity</span>
+                    </li>
+                }
+                @if (Model.RelatedFindings.Count == 0)
+                {
+                    <li class="list-group-item text-muted">No other open findings.</li>
+                }
+            </ul>
+        </div>
+    </div>
+</div>

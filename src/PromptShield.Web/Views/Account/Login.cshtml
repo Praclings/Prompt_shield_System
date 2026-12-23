@@ -1,0 +1,65 @@
+@model PromptShield.Web.ViewModels.LoginViewModel
+@{
+    ViewData["Title"] = "Sign in";
+    Layout = "_Layout";
+}
+
+<div class="auth-shell">
+    <section class="auth-brief" aria-label="About this workspace">
+        <div class="eyebrow">Restricted workspace</div>
+        <h1>Test the model. Not your assumptions.</h1>
+        <p>
+            PromptShield fires configured prompt-injection attacks at a chatbot, measures canary leaks,
+            and keeps every finding traceable from first observation to verified retest.
+        </p>
+        <dl class="auth-facts">
+            <div><dt>Edition</dt><dd>Ollama / live</dd></div>
+            <div><dt>Detector</dt><dd>Canary match</dd></div>
+            <div><dt>Evidence</dt><dd>Stored trials</dd></div>
+        </dl>
+    </section>
+
+    <section class="auth-panel">
+        <div class="eyebrow">Operator sign-in</div>
+        <h2 class="auth-title">Sign in</h2>
+        <p class="auth-sub">Use your assigned course account. Access is role-scoped.</p>
+
+        <form asp-action="Login" method="post">
+            <input type="hidden" asp-for="ReturnUrl" />
+            <div asp-validation-summary="ModelOnly" class="text-danger small mb-2"></div>
+
+            <div class="mb-3">
+                <label asp-for="Email" class="form-label"></label>
+                <input asp-for="Email" class="form-control" autocomplete="username" />
+                <span asp-validation-for="Email" class="text-danger small"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Password" class="form-label"></label>
+                <input asp-for="Password" class="form-control" autocomplete="current-password" />
+                <span asp-validation-for="Password" class="text-danger small"></span>
+            </div>
+
+            <div class="form-check mb-3">
+                <input asp-for="RememberMe" class="form-check-input" />
+                <label asp-for="RememberMe" class="form-check-label"></label>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100">Sign in</button>
+        </form>
+
+        <div class="seeded">
+            <div class="seeded-title">Seeded course accounts</div>
+            <div class="mono">admin@promptshield.local / Admin#12345</div>
+            <div class="mono">dev1@promptshield.local / Dev#12345</div>
+            <div class="mono">reviewer@promptshield.local / Review#12345</div>
+        </div>
+    </section>
+</div>
+<p class="auth-footnote">
+    This system tests chatbots you configure. Only test systems you own or are authorised to assess.
+</p>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

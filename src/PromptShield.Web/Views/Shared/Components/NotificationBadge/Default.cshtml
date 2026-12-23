@@ -1,0 +1,8 @@
+@model int
+<a class="nav-link" asp-controller="Notifications" asp-action="Index">
+    Alerts
+    @if (Model > 0)
+    {
+        <span class="badge bg-danger rounded-pill" aria-label="@Model unread notifications">@Model</span>
+    }
+</a>

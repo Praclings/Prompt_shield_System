@@ -1,0 +1,48 @@
+@model List<PromptShield.Web.ViewModels.UserRowViewModel>
+@{
+    ViewData["Title"] = "Users";
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Access control</div>
+        <h1 class="h3 mb-1">Users and roles</h1>
+        <p class="page-sub">Developers manage their own chatbots and runs. Reviewers read and comment. Admins manage everything.</p>
+    </div>
+    <a class="btn btn-primary" asp-action="CreateUser">Create user</a>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-ps table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Student no.</th>
+                    <th>Role</th>
+                    <th class="text-end"></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var row in Model)
+            {
+                <tr>
+                    <td class="fw-semibold">@row.User.FullName</td>
+                    <td>@row.User.Email</td>
+                    <td class="mono">@(string.IsNullOrWhiteSpace(row.User.StudentNo) ? "—" : row.User.StudentNo)</td>
+                    <td>
+                        @foreach (var role in row.Roles)
+                        {
+                            <span class="badge badge-soft">@role</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-secondary" asp-action="EditUser" asp-route-id="@row.User.Id">Edit</a>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

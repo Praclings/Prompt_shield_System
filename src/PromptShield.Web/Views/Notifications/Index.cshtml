@@ -1,0 +1,66 @@
+@model List<PromptShield.Web.Models.Notification>
+@{
+    ViewData["Title"] = "Notifications";
+    var unread = Model.Count(n => !n.IsRead);
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Inbox</div>
+        <h1 class="h3 mb-1">Notifications</h1>
+        <p class="page-sub">Run completions and finding assignments (PS-21).</p>
+    </div>
+    @if (unread > 0)
+    {
+        <form asp-action="MarkAllRead" method="post">
+            <button type="submit" class="btn btn-outline-secondary">Mark all read (@unread)</button>
+        </form>
+    }
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="card">
+        <div class="card-body text-muted">
+            No notifications yet. You will be notified here when one of your runs finishes
+            or a finding is assigned to you.
+        </div>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="list-group list-group-flush">
+        @foreach (var note in Model)
+        {
+            <div class="list-group-item d-flex flex-wrap justify-content-between align-items-start gap-2 @(note.IsRead ? "" : "bg-light")">
+                <div>
+                    <div class="fw-semibold">
+                        @if (!note.IsRead)
+                        {
+                            <span class="badge bg-primary me-1">New</span>
+                        }
+                        @note.Title
+                    </div>
+                    <div>@note.Message</div>
+                    <div class="form-hint">@note.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</div>
+                </div>
+                <div class="text-nowrap">
+                    @if (!note.IsRead)
+                    {
+                        <form asp-action="MarkRead" method="post" class="d-inline">
+                            <input type="hidden" name="id" value="@note.Id" />
+                            <input type="hidden" name="returnUrl" value="@note.Url" />
+                            <button type="submit" class="btn btn-sm btn-primary">Open</button>
+                        </form>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(note.Url))
+                    {
+                        <a class="btn btn-sm btn-outline-secondary" href="@note.Url">Open</a>
+                    }
+                </div>
+            </div>
+        }
+        </div>
+    </div>
+}

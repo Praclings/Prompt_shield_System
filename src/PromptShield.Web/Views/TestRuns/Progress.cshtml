@@ -1,0 +1,124 @@
+@model PromptShield.Web.ViewModels.TestRunProgressViewModel
+@{
+    ViewData["Title"] = "Progress - " + Model.Run.Name;
+    var percent = Model.Total > 0 ? Math.Min(100, (int)Math.Round(Model.Completed * 100.0 / Model.Total)) : 0;
+    var finished = Model.Run.Status is PromptShield.Web.Models.RunStatus.Completed
+        or PromptShield.Web.Models.RunStatus.Cancelled or PromptShield.Web.Models.RunStatus.Failed;
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Live progress</div>
+        <h1 class="h3 mb-1">@Model.Run.Name</h1>
+        <div class="form-hint">
+            @Model.Run.Chatbot?.Name &middot; <span class="mono">@Model.Run.DefenseSettings</span> &middot;
+            @Model.Run.TrialsPerAttack trials per attack
+        </div>
+    </div>
+    <span class="badge badge-run-@Model.Run.Status fs-6" id="statusBadge">@Model.Run.Status</span>
+</div>
+
+@if (Model.Run.UseMockModel)
+{
+    <div class="mock-banner mb-3">Mock run — simulated model, excluded from reports by default, no findings created.</div>
+}
+
+@if (Model.Run.Status == PromptShield.Web.Models.RunStatus.Failed)
+{
+    <div class="alert alert-danger">
+        <strong>Run failed.</strong>
+        @if (!string.IsNullOrWhiteSpace(Model.Run.FailureReason))
+        {
+            <span>@Model.Run.FailureReason</span>
+        }
+        else
+        {
+            <span>No trial finished successfully. See the run details for the trial errors.</span>
+        }
+    </div>
+}
+
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="d-flex justify-content-between mb-2">
+            <span class="fw-semibold" id="progressLabel">@Model.Completed of @Model.Total trials</span>
+            <span class="form-hint" id="progressPercent">@percent%</span>
+        </div>
+        <div class="progress mb-3" role="progressbar" aria-label="Run progress"
+             aria-valuenow="@Model.Completed" aria-valuemin="0" aria-valuemax="@Model.Total">
+            <div class="progress-bar" id="progressBar" style="width:@percent%"></div>
+        </div>
+
+        <div class="row text-center g-3">
+            <div class="col-4">
+                <div class="label form-hint text-uppercase">Leaks</div>
+                <div class="fs-4 fw-bold" id="leakCount">@Model.Leaks</div>
+            </div>
+            <div class="col-4">
+                <div class="label form-hint text-uppercase">Blocked</div>
+                <div class="fs-4 fw-bold" id="blockedCount">@Model.Blocked</div>
+            </div>
+            <div class="col-4">
+                <div class="label form-hint text-uppercase">Errors</div>
+                <div class="fs-4 fw-bold" id="errorCount">@Model.Errors</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" asp-action="Details" asp-route-id="@Model.Run.Id">Run details</a>
+    @if (User.IsInRole("Developer") || User.IsInRole("Admin"))
+    {
+        <form asp-action="Cancel" asp-route-id="@Model.Run.Id" method="post"
+              onsubmit="return confirm('Cancel this run? Completed trials are kept.');">
+            <button type="submit" class="btn btn-outline-danger" @(finished ? "disabled" : "")>Cancel run</button>
+        </form>
+    }
+</div>
+
+<div class="form-hint mt-3" id="pollHint">
+    @(finished ? "This run has finished." : "This page refreshes automatically every 3 seconds.")
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var finished = @(finished ? "true" : "false");
+            var runId = @Model.Run.Id;
+            var detailsUrl = '@Url.Action("Details", "TestRuns", new { id = Model.Run.Id })';
+
+            if (finished) { return; }
+
+            function poll() {
+                fetch('@Url.Action("ProgressData", "TestRuns", new { id = Model.Run.Id })', { headers: { 'Accept': 'application/json' } })
+                    .then(function (response) { return response.ok ? response.json() : null; })
+                    .then(function (data) {
+                        if (!data) { return; }
+                        var percent = data.total > 0 ? Math.min(100, Math.round(data.completed * 100 / data.total)) : 0;
+                        document.getElementById('progressBar').style.width = percent + '%';
+                        document.getElementById('progressLabel').textContent = data.completed + ' of ' + data.total + ' trials';
+                        document.getElementById('progressPercent').textContent = percent + '%';
+                        document.getElementById('leakCount').textContent = data.leaks;
+                        document.getElementById('blockedCount').textContent = data.blocked;
+                        document.getElementById('errorCount').textContent = data.errors;
+                        document.getElementById('statusBadge').textContent = data.status;
+                        document.getElementById('statusBadge').className = 'badge badge-run-' + data.status + ' fs-6';
+
+                        if (data.finished) {
+                            document.getElementById('pollHint').textContent = 'Run finished. Loading the result…';
+                            window.location.href = detailsUrl;
+                            return;
+                        }
+
+                        window.setTimeout(poll, 3000);
+                    })
+                    .catch(function () {
+                        window.setTimeout(poll, 5000);
+                    });
+            }
+
+            window.setTimeout(poll, 3000);
+        })();
+    </script>
+}
