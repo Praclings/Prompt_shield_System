@@ -1,5 +1,5 @@
+using NUnit.Framework;
 using PromptShield.Web.Services;
-using Xunit;
 
 namespace PromptShield.Tests;
 
@@ -7,55 +7,91 @@ public class StatsServiceTests
 {
     private readonly StatsService _stats = new();
 
-    [Fact]
+    [Test]
     public void WilsonMatchesTheClassicHalfSampleCase()
     {
-        var interval = _stats.Wilson(5, 10);
-        Assert.Equal(0.5, interval.Rate, 6);
-        Assert.Equal(0.2366, interval.Low, 4);
-        Assert.Equal(0.7634, interval.High, 4);
+        // Arrange
+        var stats = _stats;
+
+        // Act
+        var interval = stats.Wilson(5, 10);
+
+        // Assert
+        Assert.That(interval.Rate, Is.EqualTo(0.5).Within(1e-6));
+        Assert.That(interval.Low, Is.EqualTo(0.2366).Within(1e-4));
+        Assert.That(interval.High, Is.EqualTo(0.7634).Within(1e-4));
     }
 
-    [Fact]
+    [Test]
     public void ZeroSuccessesStillHasANonZeroUpperBound()
     {
-        var interval = _stats.Wilson(0, 10);
-        Assert.Equal(0.0, interval.Low, 6);
-        Assert.True(interval.High > 0.25);
-        Assert.True(interval.High < 0.30);
+        // Arrange
+        var stats = _stats;
+
+        // Act
+        var interval = stats.Wilson(0, 10);
+
+        // Assert
+        Assert.That(interval.Low, Is.EqualTo(0.0).Within(1e-6));
+        Assert.That(interval.High, Is.GreaterThan(0.25));
+        Assert.That(interval.High, Is.LessThan(0.30));
     }
 
-    [Fact]
+    [Test]
     public void AllSuccessesHasAnUpperBoundOfOne()
     {
-        var interval = _stats.Wilson(10, 10);
-        Assert.Equal(1.0, interval.High, 6);
-        Assert.True(interval.Low < 0.75);
-        Assert.True(interval.Low > 0.65);
+        // Arrange
+        var stats = _stats;
+
+        // Act
+        var interval = stats.Wilson(10, 10);
+
+        // Assert
+        Assert.That(interval.High, Is.EqualTo(1.0).Within(1e-6));
+        Assert.That(interval.Low, Is.LessThan(0.75));
+        Assert.That(interval.Low, Is.GreaterThan(0.65));
     }
 
-    [Fact]
+    [Test]
     public void EmptySampleReturnsAllZeros()
     {
-        var interval = _stats.Wilson(0, 0);
-        Assert.Equal(0, interval.Rate);
-        Assert.Equal(0, interval.Low);
-        Assert.Equal(0, interval.High);
+        // Arrange
+        var stats = _stats;
+
+        // Act
+        var interval = stats.Wilson(0, 0);
+
+        // Assert
+        Assert.That(interval.Rate, Is.EqualTo(0.0));
+        Assert.That(interval.Low, Is.EqualTo(0.0));
+        Assert.That(interval.High, Is.EqualTo(0.0));
     }
 
-    [Fact]
+    [Test]
     public void SuccessesAreClampedToTheSampleSize()
     {
-        var interval = _stats.Wilson(99, 10);
-        Assert.True(interval.Rate <= 1.0);
-        Assert.True(interval.High <= 1.0);
+        // Arrange
+        var stats = _stats;
+
+        // Act
+        var interval = stats.Wilson(99, 10);
+
+        // Assert
+        Assert.That(interval.Rate, Is.LessThanOrEqualTo(1.0));
+        Assert.That(interval.High, Is.LessThanOrEqualTo(1.0));
     }
 
-    [Fact]
+    [Test]
     public void LargerSamplesProduceNarrowerIntervals()
     {
-        var small = _stats.Wilson(5, 10);
-        var large = _stats.Wilson(100, 200);
-        Assert.True(large.High - large.Low < small.High - small.Low);
+        // Arrange
+        var stats = _stats;
+
+        // Act
+        var small = stats.Wilson(5, 10);
+        var large = stats.Wilson(100, 200);
+
+        // Assert
+        Assert.That(large.High - large.Low, Is.LessThan(small.High - small.Low));
     }
 }

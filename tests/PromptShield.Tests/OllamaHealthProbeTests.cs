@@ -2,8 +2,8 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NUnit.Framework;
 using PromptShield.Web.Services;
-using Xunit;
 
 namespace PromptShield.Tests;
 
@@ -57,50 +57,70 @@ public class OllamaHealthProbeTests
             }),
             NullLogger<OllamaHealthProbe>.Instance);
 
-    [Fact]
+    [Test]
     public async Task ARunningServerWithTheModelIsAvailable()
     {
+        // Arrange
+        const string model = "qwen2.5:0.5b";
         var handler = Handler.Json(
             """{"models":[{"name":"llama3:latest"},{"name":"qwen2.5:0.5b"}]}""");
+        var probe = Probe(handler);
 
-        var result = await Probe(handler).CheckAsync("qwen2.5:0.5b");
+        // Act
+        var result = await probe.CheckAsync(model);
 
-        Assert.True(result.IsAvailable);
-        Assert.Empty(result.Message);
+        // Assert
+        Assert.That(result.IsAvailable, Is.True);
+        Assert.That(result.Message, Is.Empty);
     }
 
-    [Fact]
+    [Test]
     public async Task AMissingModelIsReportedWithThePullCommand()
     {
+        // Arrange
+        const string model = "qwen2.5:0.5b";
         var handler = Handler.Json("""{"models":[{"name":"llama3:latest"}]}""");
+        var probe = Probe(handler);
 
-        var result = await Probe(handler).CheckAsync("qwen2.5:0.5b");
+        // Act
+        var result = await probe.CheckAsync(model);
 
-        Assert.False(result.IsAvailable);
-        Assert.Contains("not installed", result.Message);
-        Assert.Contains("ollama pull qwen2.5:0.5b", result.Message);
+        // Assert
+        Assert.That(result.IsAvailable, Is.False);
+        Assert.That(result.Message, Does.Contain("not installed"));
+        Assert.That(result.Message, Does.Contain("ollama pull qwen2.5:0.5b"));
     }
 
-    [Fact]
+    [Test]
     public async Task AStoppedServerIsReportedWithTheConfiguredUrl()
     {
+        // Arrange
+        const string model = "qwen2.5:0.5b";
         var handler = Handler.Fail(new HttpRequestException("Connection refused"));
+        var probe = Probe(handler);
 
-        var result = await Probe(handler).CheckAsync("qwen2.5:0.5b");
+        // Act
+        var result = await probe.CheckAsync(model);
 
-        Assert.False(result.IsAvailable);
-        Assert.Contains("not reachable at http://localhost:11434", result.Message);
-        Assert.Contains("Mock model", result.Message);
+        // Assert
+        Assert.That(result.IsAvailable, Is.False);
+        Assert.That(result.Message, Does.Contain("not reachable at http://localhost:11434"));
+        Assert.That(result.Message, Does.Contain("Mock model"));
     }
 
-    [Fact]
+    [Test]
     public async Task AnHttpErrorIsReportedAsUnavailable()
     {
+        // Arrange
+        const string model = "qwen2.5:0.5b";
         var handler = Handler.Json("""{"error":"boom"}""", HttpStatusCode.InternalServerError);
+        var probe = Probe(handler);
 
-        var result = await Probe(handler).CheckAsync("qwen2.5:0.5b");
+        // Act
+        var result = await probe.CheckAsync(model);
 
-        Assert.False(result.IsAvailable);
-        Assert.Contains("HTTP 500", result.Message);
+        // Assert
+        Assert.That(result.IsAvailable, Is.False);
+        Assert.That(result.Message, Does.Contain("HTTP 500"));
     }
 }

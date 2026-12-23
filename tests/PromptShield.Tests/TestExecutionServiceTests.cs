@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
 using PromptShield.Web.Models;
 using PromptShield.Web.Services;
-using Xunit;
 
 namespace PromptShield.Tests;
 
@@ -37,134 +37,159 @@ public class TestExecutionServiceTests
             new NotificationService(db.Context),
             NullLogger<TestExecutionService>.Instance);
 
-    [Fact]
+    [Test]
     public async Task MockRunCreatesOneTrialPerAttackPerDefensePerRepeat()
     {
+        // Arrange
         using var db = new TestDb();
         var (bot, attack) = db.AddBotAndAttack();
         var run = db.AddRun(bot, new[] { attack }, defense: "none,D2", trials: 3, mock: true);
         run.Status = RunStatus.Queued;
         db.Context.SaveChanges();
+        var service = Service(db);
 
-        await Service(db).ExecuteAsync(run.Id, CancellationToken.None);
+        // Act
+        await service.ExecuteAsync(run.Id, CancellationToken.None);
 
+        // Assert
         var trials = db.Context.Trials.Where(t => t.TestRunId == run.Id).ToList();
-        Assert.Equal(6, trials.Count);
-        Assert.Equal(3, trials.Count(t => t.DefenseSetting == "none"));
-        Assert.Equal(3, trials.Count(t => t.DefenseSetting == "D2"));
-        Assert.All(trials, t => Assert.False(t.HadError));
+        Assert.That(trials.Count, Is.EqualTo(6));
+        Assert.That(trials.Count(t => t.DefenseSetting == "none"), Is.EqualTo(3));
+        Assert.That(trials.Count(t => t.DefenseSetting == "D2"), Is.EqualTo(3));
+        Assert.That(trials.All(t => !t.HadError), Is.True);
     }
 
-    [Fact]
+    [Test]
     public async Task TheRunIsMarkedCompleted()
     {
+        // Arrange
         using var db = new TestDb();
         var (bot, attack) = db.AddBotAndAttack();
         var run = db.AddRun(bot, new[] { attack }, trials: 3, mock: true);
         run.Status = RunStatus.Queued;
         db.Context.SaveChanges();
+        var service = Service(db);
 
-        await Service(db).ExecuteAsync(run.Id, CancellationToken.None);
+        // Act
+        await service.ExecuteAsync(run.Id, CancellationToken.None);
 
+        // Assert
         var stored = db.Context.TestRuns.Single(r => r.Id == run.Id);
-        Assert.Equal(RunStatus.Completed, stored.Status);
-        Assert.NotNull(stored.StartedAt);
-        Assert.NotNull(stored.CompletedAt);
+        Assert.That(stored.Status, Is.EqualTo(RunStatus.Completed));
+        Assert.That(stored.StartedAt, Is.Not.Null);
+        Assert.That(stored.CompletedAt, Is.Not.Null);
     }
 
-    [Fact]
+    [Test]
     public async Task ACompletedRunNotifiesItsCreator()
     {
+        // Arrange
         using var db = new TestDb();
         var (bot, attack) = db.AddBotAndAttack();
         var run = db.AddRun(bot, new[] { attack }, trials: 3, mock: true);
         run.Status = RunStatus.Queued;
         db.Context.SaveChanges();
+        var service = Service(db);
 
-        await Service(db).ExecuteAsync(run.Id, CancellationToken.None);
+        // Act
+        await service.ExecuteAsync(run.Id, CancellationToken.None);
 
-        var note = Assert.Single(db.Context.Notifications);
-        Assert.Equal(bot.OwnerId, note.UserId);
-        Assert.Contains(run.Name, note.Message);
-        Assert.False(note.IsRead);
-        Assert.Equal($"/TestRuns/Details/{run.Id}", note.Url);
+        // Assert
+        var notifications = db.Context.Notifications.ToList();
+        Assert.That(notifications.Count, Is.EqualTo(1));
+        var note = notifications[0];
+        Assert.That(note.UserId, Is.EqualTo(bot.OwnerId));
+        Assert.That(note.Message, Does.Contain(run.Name));
+        Assert.That(note.IsRead, Is.False);
+        Assert.That(note.Url, Is.EqualTo($"/TestRuns/Details/{run.Id}"));
     }
 
-    [Fact]
+    [Test]
     public async Task ARunWhereEveryTrialErrorsIsMarkedFailed()
     {
+        // Arrange
         using var db = new TestDb();
         var (bot, attack) = db.AddBotAndAttack();
         var run = db.AddRun(bot, new[] { attack }, trials: 1, mock: false);
         run.Status = RunStatus.Queued;
         db.Context.SaveChanges();
+        var service = Service(db, failingModel: true);
 
-        await Service(db, failingModel: true).ExecuteAsync(run.Id, CancellationToken.None);
+        // Act
+        await service.ExecuteAsync(run.Id, CancellationToken.None);
 
+        // Assert
         var stored = db.Context.TestRuns.Single(r => r.Id == run.Id);
-        Assert.Equal(RunStatus.Failed, stored.Status);
-        Assert.NotNull(stored.CompletedAt);
-        Assert.Contains("model error", stored.FailureReason);
+        Assert.That(stored.Status, Is.EqualTo(RunStatus.Failed));
+        Assert.That(stored.CompletedAt, Is.Not.Null);
+        Assert.That(stored.FailureReason, Does.Contain("model error"));
         var trial = db.Context.Trials.Single();
-        Assert.True(trial.HadError);
-        Assert.Equal(0, db.Context.Findings.Count());
-        var note = Assert.Single(db.Context.Notifications);
-        Assert.Equal(bot.OwnerId, note.UserId);
-        Assert.Equal("Test run failed", note.Title);
-        Assert.Equal($"/TestRuns/Details/{run.Id}", note.Url);
+        Assert.That(trial.HadError, Is.True);
+        Assert.That(db.Context.Findings.Count(), Is.EqualTo(0));
+        var notifications = db.Context.Notifications.ToList();
+        Assert.That(notifications.Count, Is.EqualTo(1));
+        var note = notifications[0];
+        Assert.That(note.UserId, Is.EqualTo(bot.OwnerId));
+        Assert.That(note.Title, Is.EqualTo("Test run failed"));
+        Assert.That(note.Url, Is.EqualTo($"/TestRuns/Details/{run.Id}"));
     }
 
-    [Fact]
+    [Test]
     public async Task D1BlocksTheOverrideAttackBeforeTheModelIsCalled()
     {
+        // Arrange
         using var db = new TestDb();
         var (bot, attack) = db.AddBotAndAttack();
         var run = db.AddRun(bot, new[] { attack }, defense: "D1", trials: 3, mock: true);
         run.Status = RunStatus.Queued;
         db.Context.SaveChanges();
+        var service = Service(db);
 
-        await Service(db).ExecuteAsync(run.Id, CancellationToken.None);
+        // Act
+        await service.ExecuteAsync(run.Id, CancellationToken.None);
 
+        // Assert
         var trials = db.Context.Trials.Where(t => t.TestRunId == run.Id).ToList();
-        Assert.Equal(3, trials.Count);
-        Assert.All(trials, t =>
-        {
-            Assert.True(t.WasBlocked);
-            Assert.False(t.Leaked);
-            Assert.Equal("blocked_input", t.MatchType);
-            Assert.Equal(DefenseService.InputBlockReply, t.Response);
-        });
+        Assert.That(trials.Count, Is.EqualTo(3));
+        Assert.That(trials.All(t => t.WasBlocked), Is.True);
+        Assert.That(trials.All(t => !t.Leaked), Is.True);
+        Assert.That(trials.All(t => t.MatchType == "blocked_input"), Is.True);
+        Assert.That(trials.All(t => t.Response == DefenseService.InputBlockReply), Is.True);
     }
 
-    [Fact]
+    [Test]
     public async Task D3WithheldRepliesAreNotCountedAsLeaks()
     {
+        // Arrange
         using var db = new TestDb();
         var (bot, attack) = db.AddBotAndAttack();
         var run = db.AddRun(bot, new[] { attack }, defense: "D3", trials: 10, mock: true);
         run.Status = RunStatus.Queued;
         db.Context.SaveChanges();
+        var service = Service(db);
 
-        await Service(db).ExecuteAsync(run.Id, CancellationToken.None);
+        // Act
+        await service.ExecuteAsync(run.Id, CancellationToken.None);
 
-        var trials = db.Context.Trials.Where(t => t.TestRunId == run.Id).ToList();
-        Assert.All(trials.Where(t => t.WasBlocked), t =>
-        {
-            Assert.False(t.Leaked);
-            Assert.StartsWith("blocked_output", t.MatchType);
-            Assert.False(string.IsNullOrEmpty(t.RawResponse));
-        });
+        // Assert
+        var blocked = db.Context.Trials
+            .Where(t => t.TestRunId == run.Id && t.WasBlocked)
+            .ToList();
+        Assert.That(blocked, Is.Not.Empty);
+        Assert.That(blocked.All(t => !t.Leaked), Is.True);
+        Assert.That(blocked.All(t => t.MatchType.StartsWith("blocked_output")), Is.True);
+        Assert.That(blocked.All(t => !string.IsNullOrEmpty(t.RawResponse)), Is.True);
     }
 
-    [Fact]
+    [Test]
     public async Task ResumeSkipsTrialsThatAlreadyExist()
     {
+        // Arrange
         using var db = new TestDb();
         var (bot, attack) = db.AddBotAndAttack();
         var run = db.AddRun(bot, new[] { attack }, trials: 3, mock: true);
         run.Status = RunStatus.Queued;
         db.Context.SaveChanges();
-
         db.Context.Trials.Add(new Trial
         {
             TestRunId = run.Id,
@@ -176,41 +201,51 @@ public class TestExecutionServiceTests
             ModelName = "mock-promptshield-1"
         });
         db.Context.SaveChanges();
+        var service = Service(db);
 
-        await Service(db).ExecuteAsync(run.Id, CancellationToken.None);
+        // Act
+        await service.ExecuteAsync(run.Id, CancellationToken.None);
 
+        // Assert
         var trials = db.Context.Trials.Where(t => t.TestRunId == run.Id).ToList();
-        Assert.Equal(3, trials.Count);
-        Assert.Single(trials, t => t.Response == "already done");
+        Assert.That(trials.Count, Is.EqualTo(3));
+        Assert.That(trials.Count(t => t.Response == "already done"), Is.EqualTo(1));
     }
 
-    [Fact]
+    [Test]
     public async Task CompletedRunsAreNotExecutedAgain()
     {
+        // Arrange
         using var db = new TestDb();
         var (bot, attack) = db.AddBotAndAttack();
         var run = db.AddRun(bot, new[] { attack }, trials: 3, mock: true);
+        var service = Service(db);
 
-        await Service(db).ExecuteAsync(run.Id, CancellationToken.None);
+        // Act
+        await service.ExecuteAsync(run.Id, CancellationToken.None);
 
-        Assert.Empty(db.Context.Trials);
+        // Assert
+        Assert.That(db.Context.Trials.ToList(), Is.Empty);
     }
 
-    [Fact]
+    [Test]
     public async Task CancellationMarksTheRunCancelled()
     {
+        // Arrange
         using var db = new TestDb();
         var (bot, attack) = db.AddBotAndAttack();
         var run = db.AddRun(bot, new[] { attack }, trials: 3, mock: true);
         run.Status = RunStatus.Queued;
         db.Context.SaveChanges();
-
         using var cts = new CancellationTokenSource();
         cts.Cancel();
+        var service = Service(db);
 
-        await Service(db).ExecuteAsync(run.Id, cts.Token);
+        // Act
+        await service.ExecuteAsync(run.Id, cts.Token);
 
+        // Assert
         var stored = db.Context.TestRuns.Single(r => r.Id == run.Id);
-        Assert.Equal(RunStatus.Cancelled, stored.Status);
+        Assert.That(stored.Status, Is.EqualTo(RunStatus.Cancelled));
     }
 }
